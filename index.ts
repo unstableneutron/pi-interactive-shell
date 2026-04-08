@@ -71,9 +71,29 @@ function registerHeadlessActive(
 		getOutput: (opts) => getSessionOutput(session, config, queryState, opts, getCompletionOutput()),
 		getStatus: () => session.exited ? "exited" : "running",
 		getRuntime: () => Date.now() - startTime,
-		getResult: () => monitor.getResult(),
+		getResult: () => {
+			const result = monitor.getResult();
+			if (!result) return result;
+			return {
+				...result,
+				displayControlState: result.displayControlState ?? "agent-control",
+				displayVisibilityState: result.displayVisibilityState ?? "hidden",
+			};
+		},
+		getDisplayState: () => ({
+			controlState: "agent-control",
+			visibilityState: "hidden",
+		}),
 		onComplete: (cb) => monitor.registerCompleteCallback(cb),
 	});
+}
+
+function getSessionDisplayDetails(session: { getDisplayState?: () => { controlState: string; visibilityState: string } }, result?: { displayControlState?: string; displayVisibilityState?: string }) {
+	const displayState = session.getDisplayState?.();
+	return {
+		displayControlState: result?.displayControlState ?? displayState?.controlState,
+		displayVisibilityState: result?.displayVisibilityState ?? displayState?.visibilityState,
+	};
 }
 
 function makeNonBlockingUpdateHandler(pi: ExtensionAPI): (update: HandsFreeUpdate) => void {
@@ -648,7 +668,7 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 						sessionManager.unregisterActive(sessionId, !result.backgrounded);
 						return {
 							content: [{ type: "text", text: `Session ${sessionId} ${status} after ${formatDurationMs(runtime)}${hasOutput ? `\n\nOutput${truncatedNote}${hasMoreNote}:\n${output}` : ""}` }],
-							details: { sessionId, status, runtime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, exitCode: result.exitCode, signal: result.signal, backgroundId: result.backgroundId },
+							details: { sessionId, status, runtime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, exitCode: result.exitCode, signal: result.signal, backgroundId: result.backgroundId, ...getSessionDisplayDetails(session, result) },
 						};
 					}
 
@@ -677,12 +697,12 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 								sessionManager.unregisterActive(sessionId, !earlyResult.backgrounded);
 								return {
 									content: [{ type: "text", text: `Session ${sessionId} ${earlyStatus} after ${formatDurationMs(earlyRuntime)}${hasOutput ? `\n\nOutput${truncatedNote}${hasMoreNote}:\n${output}` : ""}` }],
-									details: { sessionId, status: earlyStatus, runtime: earlyRuntime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, exitCode: earlyResult.exitCode, signal: earlyResult.signal, backgroundId: earlyResult.backgroundId },
+									details: { sessionId, status: earlyStatus, runtime: earlyRuntime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, exitCode: earlyResult.exitCode, signal: earlyResult.signal, backgroundId: earlyResult.backgroundId, ...getSessionDisplayDetails(earlySession, earlyResult) },
 								};
 							}
 							return {
 								content: [{ type: "text", text: `Session ${sessionId} ${earlyStatus} (${formatDurationMs(earlyRuntime)})${hasOutput ? `\n\nOutput${truncatedNote}${hasMoreNote}:\n${output}` : ""}` }],
-								details: { sessionId, status: earlyStatus, runtime: earlyRuntime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, hasOutput },
+								details: { sessionId, status: earlyStatus, runtime: earlyRuntime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, hasOutput, ...getSessionDisplayDetails(earlySession) },
 							};
 						}
 
@@ -697,12 +717,12 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 							sessionManager.unregisterActive(sessionId, !freshResult.backgrounded);
 							return {
 								content: [{ type: "text", text: `Session ${sessionId} ${freshStatus} after ${formatDurationMs(freshRuntime)}${hasOutput ? `\n\nOutput${truncatedNote}${hasMoreNote}:\n${freshOutput.output}` : ""}` }],
-								details: { sessionId, status: freshStatus, runtime: freshRuntime, output: freshOutput.output, outputTruncated: freshOutput.truncated, outputTotalBytes: freshOutput.totalBytes, outputTotalLines: freshOutput.totalLines, hasMore: freshOutput.hasMore, exitCode: freshResult.exitCode, signal: freshResult.signal, backgroundId: freshResult.backgroundId },
+								details: { sessionId, status: freshStatus, runtime: freshRuntime, output: freshOutput.output, outputTruncated: freshOutput.truncated, outputTotalBytes: freshOutput.totalBytes, outputTotalLines: freshOutput.totalLines, hasMore: freshOutput.hasMore, exitCode: freshResult.exitCode, signal: freshResult.signal, backgroundId: freshResult.backgroundId, ...getSessionDisplayDetails(session, freshResult) },
 							};
 						}
 						return {
 							content: [{ type: "text", text: `Session ${sessionId} ${freshStatus} (${formatDurationMs(freshRuntime)})${hasOutput ? `\n\nOutput${truncatedNote}${hasMoreNote}:\n${freshOutput.output}` : ""}` }],
-							details: { sessionId, status: freshStatus, runtime: freshRuntime, output: freshOutput.output, outputTruncated: freshOutput.truncated, outputTotalBytes: freshOutput.totalBytes, outputTotalLines: freshOutput.totalLines, hasMore: freshOutput.hasMore, hasOutput },
+							details: { sessionId, status: freshStatus, runtime: freshRuntime, output: freshOutput.output, outputTruncated: freshOutput.truncated, outputTotalBytes: freshOutput.totalBytes, outputTotalLines: freshOutput.totalLines, hasMore: freshOutput.hasMore, hasOutput, ...getSessionDisplayDetails(session) },
 						};
 					}
 
@@ -712,7 +732,7 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 					const hasMoreNote = hasMore === true ? " (more available)" : "";
 					return {
 						content: [{ type: "text", text: `Session ${sessionId} ${status} (${formatDurationMs(runtime)})${hasOutput ? `\n\nOutput${truncatedNote}${hasMoreNote}:\n${output}` : ""}` }],
-						details: { sessionId, status, runtime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, hasOutput },
+						details: { sessionId, status, runtime, output, outputTruncated: truncated, outputTotalBytes: totalBytes, outputTotalLines: totalLines, hasMore, hasOutput, ...getSessionDisplayDetails(session) },
 					};
 				}
 

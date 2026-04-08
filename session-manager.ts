@@ -19,6 +19,8 @@ export interface ActiveSessionResult {
 	backgroundId?: string;
 	cancelled?: boolean;
 	timedOut?: boolean;
+	displayControlState?: DisplayControlState;
+	displayVisibilityState?: DisplayVisibilityState;
 }
 
 export interface OutputResult {
