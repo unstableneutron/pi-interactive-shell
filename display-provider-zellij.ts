@@ -74,6 +74,16 @@ const HEADLESS_THEME: HeadlessTheme = {
 	bold: (text) => text,
 };
 
+export class ZellijTransportLaunchError extends Error {
+	constructor(message: string, cause?: unknown) {
+		super(message);
+		this.name = "ZellijTransportLaunchError";
+		if (cause !== undefined) {
+			(this as Error & { cause?: unknown }).cause = cause;
+		}
+	}
+}
+
 export function canActivateZellijDisplayProvider(): boolean {
 	return Boolean(process.env.ZELLIJ);
 }
@@ -111,6 +121,11 @@ export function createZellijDisplayProvider(
 	};
 }
 
+type ZellijTransportSession = {
+	attach(factory: () => ZellijSurfaceController): ZellijSurfaceController;
+	close(): void;
+};
+
 async function runSurface(args: {
 	cwd?: string;
 	title: string;
@@ -124,46 +139,58 @@ async function runSurface(args: {
 	return new Promise(async (resolve, reject) => {
 		let settled = false;
 		let controller: ZellijSurfaceController | null = null;
-		let cleanup: (() => void) | undefined;
+		let transport: ZellijTransportSession | null = null;
 
 		const finish = (result: InteractiveShellResult) => {
 			if (settled) return;
 			settled = true;
-			cleanup?.();
+			transport?.close();
 			controller?.dispose?.();
 			resolve(result);
 		};
 
 		try {
-			controller = args.controllerFactory(finish);
-			const directResult = await (args.launchTransport ?? launchZellijTransport)({
-				controller,
-				cwd: args.cwd,
-				title: args.title,
-			});
-			if (directResult) {
-				finish(directResult);
+			if (args.launchTransport) {
+				controller = args.controllerFactory(finish);
+				const directResult = await args.launchTransport({
+					controller,
+					cwd: args.cwd,
+					title: args.title,
+				});
+				if (directResult) {
+					finish(directResult);
+				}
 				return;
 			}
-			cleanup = () => {};
+
+			try {
+				transport = await openZellijTransportSession({ cwd: args.cwd, title: args.title });
+			} catch (error) {
+				reject(new ZellijTransportLaunchError("Failed to launch zellij surface", error));
+				return;
+			}
+			controller = transport.attach(() => args.controllerFactory(finish));
 		} catch (error) {
-			cleanup?.();
+			transport?.close();
 			controller?.dispose?.();
 			reject(error);
 		}
 	});
 }
 
-async function launchZellijTransport(args: {
-	controller: ZellijSurfaceController;
+async function openZellijTransportSession(args: {
 	cwd?: string;
 	title: string;
-}): Promise<void> {
+}): Promise<ZellijTransportSession> {
 	const socketDir = mkdtempSync(join(tmpdir(), "pi-zellij-surface-"));
 	const socketPath = join(socketDir, "surface.sock");
 	let socket: Socket | null = null;
 	let closed = false;
 	let renderTimeout: ReturnType<typeof setTimeout> | null = null;
+	let controller: ZellijSurfaceController | null = null;
+	let readyResolve: (() => void) | null = null;
+	let readyReject: ((error: Error) => void) | null = null;
+	const pendingMessages: HelperToProviderMessage[] = [];
 
 	const cleanup = () => {
 		if (renderTimeout) {
@@ -181,24 +208,32 @@ async function launchZellijTransport(args: {
 	};
 
 	const scheduleRender = () => {
-		if (renderTimeout || closed) return;
+		if (renderTimeout || closed || !controller) return;
 		renderTimeout = setTimeout(() => {
 			renderTimeout = null;
-			if (!args.controller.render) return;
-			send({ type: "render", lines: args.controller.render() });
+			if (!controller?.render) return;
+			send({ type: "render", lines: controller.render() });
 		}, RENDER_DEBOUNCE_MS);
 	};
 
-	args.controller.setRenderCallback?.(scheduleRender);
+	const handleMessage = (message: HelperToProviderMessage) => {
+		if (message.type === "ready") {
+			readyResolve?.();
+		}
+		if (!controller) {
+			pendingMessages.push(message);
+			return;
+		}
+		handleHelperMessage(controller, message, scheduleRender);
+	};
 
-	let readyResolve: (() => void) | null = null;
-	const readyPromise = new Promise<void>((resolve) => {
+	const readyPromise = new Promise<void>((resolve, reject) => {
 		readyResolve = resolve;
+		readyReject = reject;
 	});
 
 	const server = createServer((connection) => {
 		socket = connection;
-		readyResolve?.();
 		let buffer = "";
 		connection.setEncoding("utf8");
 		connection.on("data", (chunk) => {
@@ -208,8 +243,7 @@ async function launchZellijTransport(args: {
 				const line = buffer.slice(0, newline).trim();
 				buffer = buffer.slice(newline + 1);
 				if (line.length > 0) {
-					const message = JSON.parse(line) as HelperToProviderMessage;
-					handleHelperMessage(args.controller, message, scheduleRender);
+					handleMessage(JSON.parse(line) as HelperToProviderMessage);
 				}
 				newline = buffer.indexOf("\n");
 			}
@@ -217,10 +251,13 @@ async function launchZellijTransport(args: {
 		connection.on("close", () => {
 			if (closed) return;
 			closed = true;
-			args.controller.backgroundSession?.();
+			if (!controller) {
+				readyReject?.(new Error("zellij surface helper disconnected before the surface controller was attached"));
+			} else {
+				controller.backgroundSession?.();
+			}
 			cleanup();
 		});
-		scheduleRender();
 	});
 
 	await new Promise<void>((resolve, reject) => {
@@ -240,17 +277,28 @@ async function launchZellijTransport(args: {
 		throw error;
 	}
 
-	const originalDispose = args.controller.dispose?.bind(args.controller);
-	args.controller.dispose = () => {
-		send({ type: "close" });
-		cleanup();
-		server.close();
-		originalDispose?.();
+	return {
+		attach(factory) {
+			if (closed) {
+				throw new ZellijTransportLaunchError("zellij surface helper closed before the controller could attach");
+			}
+			controller = factory();
+			controller.setRenderCallback?.(scheduleRender);
+			for (const message of pendingMessages.splice(0)) {
+				handleHelperMessage(controller, message, scheduleRender);
+			}
+			if (controller.render) {
+				send({ type: "render", lines: controller.render() });
+			}
+			return controller;
+		},
+		close() {
+			if (closed) return;
+			send({ type: "close" });
+			cleanup();
+			server.close();
+		},
 	};
-
-	if (args.controller.render) {
-		send({ type: "render", lines: args.controller.render() });
-	}
 }
 
 function handleHelperMessage(
@@ -359,7 +407,9 @@ function createReattachController(args: {
 	};
 	const overlay = new InteractiveShellOverlay(tui as any, HEADLESS_THEME as any, {
 		command: args.session.command,
+		name: args.session.name,
 		reason: args.session.reason,
+		startedAt: args.session.startedAt,
 		existingSession: args.session.session,
 		sessionId: args.session.id,
 		startReadOnly: true,

@@ -14,8 +14,10 @@ export interface DisplayEnvironment {
 
 export interface ReattachDisplaySession {
 	id: string;
+	name?: string;
 	command: string;
 	reason?: string;
+	startedAt?: number;
 	session: PtyTerminalSession;
 }
 

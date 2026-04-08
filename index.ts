@@ -1,7 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
 import { isKeyRelease, isKeyRepeat, matchesKey } from "@mariozechner/pi-tui";
 import { createPiTuiDisplayProvider } from "./display-provider-pi-tui.js";
-import { createZellijDisplayProvider } from "./display-provider-zellij.js";
+import { createZellijDisplayProvider, ZellijTransportLaunchError } from "./display-provider-zellij.js";
 import { detectDisplayEnvironment, resolveDisplayProvider } from "./display-provider.js";
 import { PtyTerminalSession } from "./pty-session.js";
 import type { InteractiveShellResult, HandsFreeUpdate } from "./types.js";
@@ -183,15 +183,21 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 					openInteractive: async (options: Parameters<typeof zellijProvider.openInteractive>[0]) => {
 						try {
 							return await zellijProvider.openInteractive(options);
-						} catch {
-							return piTuiProvider.openInteractive(options);
+						} catch (error) {
+							if (error instanceof ZellijTransportLaunchError) {
+								return piTuiProvider.openInteractive(options);
+							}
+							throw error;
 						}
 					},
 					openReattach: async (session: Parameters<typeof zellijProvider.openReattach>[0]) => {
 						try {
 							return await zellijProvider.openReattach(session);
-						} catch {
-							return piTuiProvider.openReattach(session);
+						} catch (error) {
+							if (error instanceof ZellijTransportLaunchError) {
+								return piTuiProvider.openReattach(session);
+							}
+							throw error;
 						}
 					},
 				};
@@ -1063,8 +1069,10 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 				const provider = createDisplayProvider(ctx, config);
 				const result = await provider.openReattach({
 					id: session.id,
+					name: session.name,
 					command: session.command,
 					reason: session.reason,
+					startedAt: session.startedAt.getTime(),
 					session: session.session,
 				});
 
