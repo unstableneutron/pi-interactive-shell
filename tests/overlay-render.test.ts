@@ -81,7 +81,7 @@ async function loadOverlay() {
 		sessionManager: {
 			registerActive: vi.fn(),
 			unregisterActive: vi.fn(),
-			add: vi.fn(() => "bg-1"),
+			add: vi.fn((_command: string, _session: unknown, _name: string | undefined, _reason: string | undefined, options?: { id?: string }) => options?.id ?? "bg-1"),
 		},
 		generateSessionId: vi.fn(() => "session-1"),
 	}));
@@ -210,6 +210,35 @@ describe("InteractiveShellOverlay render focus cues", () => {
 		expect(onHandsFreeUpdate).toHaveBeenCalledWith(expect.objectContaining({
 			status: "user-takeover",
 			userTookOver: true,
+		}));
+	});
+
+	it("reuses the original session id when re-backgrounding an existing session", async () => {
+		const { InteractiveShellOverlay } = await loadOverlay();
+		const session = createExistingSession();
+		const done = vi.fn();
+		const overlay = new InteractiveShellOverlay(
+			{ terminal: { columns: 120, rows: 40 }, requestRender: vi.fn() } as any,
+			{
+				fg: (_color: string, text: string) => text,
+				bg: (_color: string, text: string) => text,
+				bold: (text: string) => text,
+			} as any,
+			{
+				command: "pi",
+				existingSession: session as any,
+				sessionId: "reattach-1",
+				startReadOnly: true,
+			},
+			config,
+			done,
+		);
+
+		overlay.handleInput("ctrl+b");
+
+		expect(done).toHaveBeenCalledWith(expect.objectContaining({
+			backgrounded: true,
+			backgroundId: "reattach-1",
 		}));
 	});
 

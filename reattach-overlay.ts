@@ -243,8 +243,8 @@ export class ReattachOverlay implements Component, Focusable {
 			return;
 		}
 
-		if (matchesKey(data, this.config.focusShortcut)) {
-			this.onUnfocus?.();
+		if (this.onUnfocus && matchesKey(data, this.config.focusShortcut)) {
+			this.onUnfocus();
 			return;
 		}
 

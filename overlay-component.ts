@@ -80,6 +80,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		this.config = config;
 		this.done = done;
 		this.startTime = options.startedAt ?? Date.now();
+		this.sessionId = options.sessionId ?? null;
 
 		const overlayWidth = Math.floor((tui.terminal.columns * this.config.overlayWidthPercent) / 100);
 		const overlayHeight = Math.floor((tui.terminal.rows * this.config.overlayHeightPercent) / 100);
@@ -867,8 +868,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			return;
 		}
 
-		if (matchesKey(data, this.config.focusShortcut)) {
-			this.options.onUnfocus?.();
+		if (this.options.onUnfocus && matchesKey(data, this.config.focusShortcut)) {
+			this.options.onUnfocus();
 			return;
 		}
 
@@ -1078,7 +1079,9 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		}
 
 		const footerLines: string[] = [];
-		const focusHint = `${formatShortcut(this.config.focusShortcut)} ${this.focused ? "unfocus" : "focus shell"}`;
+		const focusHint = this.options.onUnfocus
+			? `${formatShortcut(this.config.focusShortcut)} ${this.focused ? "unfocus" : "focus shell"}`
+			: "";
 
 		if (this.state === "detach-dialog") {
 			footerLines.push(row(accent("Session actions:")));
@@ -1093,21 +1096,26 @@ export class InteractiveShellOverlay implements Component, Focusable {
 					? th.fg("success", "✓ Exited successfully")
 					: warning(`✗ Exited with code ${this.session.exitCode}`);
 			footerLines.push(row(exitMsg));
-			footerLines.push(row(dim(`Closing in ${this.exitCountdown}s... (any key to close) • ${focusHint}`)));
+			const suffix = focusHint ? ` • ${focusHint}` : "";
+			footerLines.push(row(dim(`Closing in ${this.exitCountdown}s... (any key to close)${suffix}`)));
 		} else if (this.state === "hands-free") {
 			if (this.focused) {
-				footerLines.push(row(dim(`🤖 Agent controlling • Type to take over • Ctrl+T transfer • Ctrl+B background • ${focusHint}`)));
+				const suffix = focusHint ? ` • ${focusHint}` : "";
+				footerLines.push(row(dim(`🤖 Agent controlling • Type to take over • Ctrl+T transfer • Ctrl+B background${suffix}`)));
 			} else {
-				footerLines.push(row(dim(`🤖 Agent controlling • ${focusHint}`)));
+				footerLines.push(row(dim(focusHint || "🤖 Agent controlling")));
 			}
 		} else if (this.state === "observer") {
-			footerLines.push(row(dim(`👀 Read-only observer • Type to take over • Ctrl+T transfer • Ctrl+B background • ${focusHint}`)));
+			const suffix = focusHint ? ` • ${focusHint}` : "";
+			footerLines.push(row(dim(`👀 Read-only observer • Type to take over • Ctrl+T transfer • Ctrl+B background${suffix}`)));
 		} else if (!this.focused) {
-			footerLines.push(row(dim(focusHint)));
+			footerLines.push(row(dim(focusHint || "Shift+Up/Down scroll")));
 		} else if (this.userTookOver) {
-			footerLines.push(row(dim(`Ctrl+G agent • Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu • ${focusHint}`)));
+			const suffix = focusHint ? ` • ${focusHint}` : "";
+			footerLines.push(row(dim(`Ctrl+G agent • Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu${suffix}`)));
 		} else {
-			footerLines.push(row(dim(`Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu • Shift+Up/Down scroll • ${focusHint}`)));
+			const suffix = focusHint ? ` • ${focusHint}` : "";
+			footerLines.push(row(dim(`Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu • Shift+Up/Down scroll${suffix}`)));
 		}
 
 		while (footerLines.length < footerHeight) {
