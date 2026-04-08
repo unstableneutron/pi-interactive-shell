@@ -2,15 +2,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 type ProviderHarness = {
 	toolDef: any;
+	attachCommand: (args: string, ctx: any) => Promise<void>;
 	zellijOpenInteractive: ReturnType<typeof vi.fn>;
 	piTuiOpenInteractive: ReturnType<typeof vi.fn>;
 	zellijOpenReattach: ReturnType<typeof vi.fn>;
 	restartAutoCleanup: ReturnType<typeof vi.fn>;
+	restore: ReturnType<typeof vi.fn>;
+	remove: ReturnType<typeof vi.fn>;
 	getMonitor: ReturnType<typeof vi.fn>;
 };
 
 async function setupHarness(configOverrides: Partial<any> = {}): Promise<ProviderHarness> {
 	const restartAutoCleanup = vi.fn();
+	const restore = vi.fn();
+	const remove = vi.fn();
 	const getMonitor = vi.fn(() => undefined);
 	const piTuiOpenInteractive = vi.fn(async () => ({
 		exitCode: 0,
@@ -114,41 +119,37 @@ async function setupHarness(configOverrides: Partial<any> = {}): Promise<Provide
 	vi.doMock("../background-widget.js", () => ({
 		setupBackgroundWidget: vi.fn(() => vi.fn()),
 	}));
-	vi.doMock("../session-manager.js", () => ({
-		sessionManager: {
-			getActive: vi.fn(() => undefined),
-			unregisterActive: vi.fn(),
-			list: vi.fn(() => []),
-			add: vi.fn(() => "session-1"),
-			take: vi.fn((id: string) => id === "session-1" ? {
-				id: "session-1",
-				name: "named-session",
-				command: "pi",
-				reason: "testing",
-				startedAt: new Date("2026-04-08T00:00:00.000Z"),
-				session: { setEventHandlers: vi.fn(), exited: false },
-			} : undefined),
-			get: vi.fn(() => ({
-				id: "session-1",
-				name: "named-session",
-				command: "pi",
-				reason: "testing",
-				startedAt: new Date("2026-04-08T00:00:00.000Z"),
-				session: { setEventHandlers: vi.fn(), exited: false },
-			})),
-			restore: vi.fn(),
-			remove: vi.fn(),
+	vi.doMock("../session-manager.js", () => {
+		const session = {
+			id: "session-1",
+			name: "named-session",
+			command: "pi",
+			reason: "testing",
+			startedAt: new Date("2026-04-08T00:00:00.000Z"),
+			session: { setEventHandlers: vi.fn(), exited: false },
+		};
+		return {
+			sessionManager: {
+				getActive: vi.fn(() => undefined),
+				unregisterActive: vi.fn(),
+				list: vi.fn(() => [session]),
+				add: vi.fn(() => "session-1"),
+				take: vi.fn((id: string) => id === "session-1" ? session : undefined),
+				get: vi.fn(() => session),
+			restore,
+			remove,
 			scheduleCleanup: vi.fn(),
 			restartAutoCleanup,
 			registerActive: vi.fn(),
 			killAll: vi.fn(),
 			onChange: vi.fn(() => () => {}),
-			setActiveUpdateInterval: vi.fn(() => false),
-			setActiveQuietThreshold: vi.fn(() => false),
-			writeToActive: vi.fn(() => false),
-		},
-		generateSessionId: vi.fn(() => "session-1"),
-	}));
+				setActiveUpdateInterval: vi.fn(() => false),
+				setActiveQuietThreshold: vi.fn(() => false),
+				writeToActive: vi.fn(() => false),
+			},
+			generateSessionId: vi.fn(() => "session-1"),
+		};
+	});
 	vi.doMock("../runtime-coordinator.js", () => ({
 		InteractiveShellCoordinator: class MockCoordinator {
 			markAgentHandledCompletion = vi.fn();
@@ -174,9 +175,14 @@ async function setupHarness(configOverrides: Partial<any> = {}): Promise<Provide
 	const extension = extensionModule.default;
 
 	let toolDef: any;
+	let attachCommand: ((args: string, ctx: any) => Promise<void>) | undefined;
 	const pi = {
 		registerShortcut: vi.fn(),
-		registerCommand: vi.fn(),
+		registerCommand: vi.fn((name: string, definition: any) => {
+			if (name === "attach") {
+				attachCommand = definition.handler;
+			}
+		}),
 		registerTool: vi.fn((definition: any) => {
 			toolDef = definition;
 		}),
@@ -186,7 +192,7 @@ async function setupHarness(configOverrides: Partial<any> = {}): Promise<Provide
 	};
 	extension(pi as any);
 
-	return { toolDef, zellijOpenInteractive, piTuiOpenInteractive, zellijOpenReattach, restartAutoCleanup, getMonitor };
+	return { toolDef, attachCommand: attachCommand!, zellijOpenInteractive, piTuiOpenInteractive, zellijOpenReattach, restartAutoCleanup, restore, remove, getMonitor };
 }
 
 describe("display provider integration", () => {
@@ -240,11 +246,11 @@ describe("display provider integration", () => {
 
 	it("keeps reattach/background authority in the runtime even when zellij is active", async () => {
 		process.env.ZELLIJ = "0";
-		const { toolDef, zellijOpenInteractive, restartAutoCleanup, getMonitor } = await setupHarness({
+		const { toolDef, attachCommand, zellijOpenInteractive, zellijOpenReattach, restartAutoCleanup, restore, remove, getMonitor } = await setupHarness({
 			allowMultiplexerPopup: true,
 		});
-		getMonitor.mockReturnValue(undefined);
-		zellijOpenInteractive.mockResolvedValueOnce({
+		getMonitor.mockReturnValueOnce(undefined).mockReturnValueOnce({ disposed: false });
+		zellijOpenInteractive.mockResolvedValue({
 			exitCode: null,
 			backgrounded: true,
 			backgroundId: "session-1",
@@ -260,5 +266,38 @@ describe("display provider integration", () => {
 
 		expect(zellijOpenInteractive).toHaveBeenCalledTimes(1);
 		expect(restartAutoCleanup).toHaveBeenCalledWith("session-1");
+
+		await toolDef.execute("tc-2", { attach: "session-1" }, undefined, undefined, {
+			hasUI: true,
+			cwd: "/tmp/project",
+			sessionManager: { getSessionFile: () => "/tmp/project/session.jsonl" },
+			ui: {},
+		} as any);
+
+		expect(restore).toHaveBeenCalled();
+		expect(restore).toHaveBeenCalledWith(expect.objectContaining({ id: "session-1" }), { noAutoCleanup: true });
+
+		zellijOpenReattach.mockReset();
+		zellijOpenReattach.mockResolvedValueOnce({
+			exitCode: 0,
+			backgrounded: false,
+			cancelled: false,
+		});
+		getMonitor.mockReset();
+		getMonitor.mockReturnValue({
+			disposed: false,
+			handleExternalCompletion: vi.fn(),
+		});
+
+		await attachCommand("session-1", {
+			cwd: "/tmp/project",
+			ui: {
+				notify: vi.fn(),
+				select: vi.fn(),
+			},
+		} as any);
+
+		expect(zellijOpenReattach).toHaveBeenCalledTimes(1);
+		expect(remove).toHaveBeenCalledWith("session-1");
 	});
 });

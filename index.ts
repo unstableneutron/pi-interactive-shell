@@ -1085,6 +1085,13 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 						}
 						monitor.handleExternalCompletion(result.exitCode, result.signal, result.completionOutput);
 						coordinator.deleteMonitor(targetId);
+						sessionManager.remove(targetId);
+					} else {
+						const monitoredId = result.backgroundId ?? targetId;
+						const monitoredSession = sessionManager.take(monitoredId);
+						if (monitoredSession) {
+							sessionManager.restore(monitoredSession, { noAutoCleanup: true });
+						}
 					}
 				} else if (result.backgrounded) {
 					sessionManager.restartAutoCleanup(targetId);

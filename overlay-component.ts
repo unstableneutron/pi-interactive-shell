@@ -250,6 +250,10 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		return this.completionResult;
 	}
 
+	isProcessExited(): boolean {
+		return this.session.exited;
+	}
+
 	getDisplayState(): { controlState: DisplayControlState; visibilityState: DisplayVisibilityState } {
 		return {
 			controlState: this.displayControlState,
@@ -902,7 +906,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		if (matchesKey(data, "ctrl+q")) {
 			this.dialogReturnState = this.state;
 			this.state = "detach-dialog";
-			this.dialogSelection = (this.userTookOver && !this.session.exited) ? "return-to-agent" : "transfer";
+			this.dialogSelection = this.canReturnToAgent() ? "return-to-agent" : "transfer";
 			this.tui.requestRender();
 			return;
 		}
@@ -1030,9 +1034,15 @@ export class InteractiveShellOverlay implements Component, Focusable {
 				? `👀 Read-only observer • Type anything to take over • ${sanitizedReason}`
 				: "👀 Read-only observer • Type anything to take over";
 		} else if (this.userTookOver) {
-			hint = sanitizedReason
-				? `You took over • Ctrl+G return to agent • ${sanitizedReason}`
-				: "You took over • Ctrl+G return to agent";
+			if (this.canReturnToAgent()) {
+				hint = sanitizedReason
+					? `You took over • Ctrl+G return to agent • ${sanitizedReason}`
+					: "You took over • Ctrl+G return to agent";
+			} else {
+				hint = sanitizedReason
+					? `You took over • ${sanitizedReason}`
+					: "You took over";
+			}
 		} else {
 			hint = sanitizedReason
 				? `Ctrl+B background • ${sanitizedReason}`
@@ -1111,8 +1121,11 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		} else if (!this.focused) {
 			footerLines.push(row(dim(focusHint || "Shift+Up/Down scroll")));
 		} else if (this.userTookOver) {
+			const actions = this.canReturnToAgent()
+				? "Ctrl+G agent • Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu"
+				: "Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu";
 			const suffix = focusHint ? ` • ${focusHint}` : "";
-			footerLines.push(row(dim(`Ctrl+G agent • Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu${suffix}`)));
+			footerLines.push(row(dim(`${actions}${suffix}`)));
 		} else {
 			const suffix = focusHint ? ` • ${focusHint}` : "";
 			footerLines.push(row(dim(`Ctrl+T transfer • Ctrl+B background • Ctrl+Q menu • Shift+Up/Down scroll${suffix}`)));

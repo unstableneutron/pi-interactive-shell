@@ -1,6 +1,7 @@
 import { createServer, type Socket } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { StringDecoder } from "node:string_decoder";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -31,6 +32,8 @@ type ControllerDisplayState = {
 
 export interface ZellijSurfaceController {
 	getDisplayState(): ControllerDisplayState;
+	getSessionStatus?(): string;
+	isProcessExited?(): boolean;
 	handleInput?(data: string): void;
 	render?(width?: number): string[];
 	resize?(cols: number, rows: number): void;
@@ -191,6 +194,7 @@ async function openZellijTransportSession(args: {
 	let readyResolve: (() => void) | null = null;
 	let readyReject: ((error: Error) => void) | null = null;
 	const pendingMessages: HelperToProviderMessage[] = [];
+	const inputDecoder = new StringDecoder("utf8");
 
 	const cleanup = () => {
 		if (renderTimeout) {
@@ -224,7 +228,7 @@ async function openZellijTransportSession(args: {
 			pendingMessages.push(message);
 			return;
 		}
-		handleHelperMessage(controller, message, scheduleRender);
+		handleHelperMessage(controller, message, scheduleRender, inputDecoder);
 	};
 
 	const readyPromise = new Promise<void>((resolve, reject) => {
@@ -251,12 +255,24 @@ async function openZellijTransportSession(args: {
 		connection.on("close", () => {
 			if (closed) return;
 			closed = true;
+			if (controller) {
+				const remainingInput = inputDecoder.end();
+				if (remainingInput.length > 0) {
+					controller.handleInput?.(remainingInput);
+				}
+			}
 			if (!controller) {
 				readyReject?.(new Error("zellij surface helper disconnected before the surface controller was attached"));
 			} else {
-				controller.backgroundSession?.();
+				const status = controller.getSessionStatus?.();
+				if (status === "exited" || status === "killed" || controller.isProcessExited?.()) {
+					controller.handleInput?.("\n");
+				} else {
+					controller.backgroundSession?.();
+				}
 			}
 			cleanup();
+			server.close();
 		});
 	});
 
@@ -285,7 +301,7 @@ async function openZellijTransportSession(args: {
 			controller = factory();
 			controller.setRenderCallback?.(scheduleRender);
 			for (const message of pendingMessages.splice(0)) {
-				handleHelperMessage(controller, message, scheduleRender);
+				handleHelperMessage(controller, message, scheduleRender, inputDecoder);
 			}
 			if (controller.render) {
 				send({ type: "render", lines: controller.render() });
@@ -293,9 +309,10 @@ async function openZellijTransportSession(args: {
 			return controller;
 		},
 		close() {
-			if (closed) return;
-			send({ type: "close" });
-			cleanup();
+			if (!closed) {
+				send({ type: "close" });
+				cleanup();
+			}
 			server.close();
 		},
 	};
@@ -305,6 +322,7 @@ function handleHelperMessage(
 	controller: ZellijSurfaceController,
 	message: HelperToProviderMessage,
 	scheduleRender: () => void,
+	inputDecoder: StringDecoder,
 ): void {
 	switch (message.type) {
 		case "ready":
@@ -316,7 +334,7 @@ function handleHelperMessage(
 			return;
 		case "input":
 			if (controller.handleInput) {
-				controller.handleInput(Buffer.from(message.data, "base64").toString("latin1"));
+				controller.handleInput(inputDecoder.write(Buffer.from(message.data, "base64")));
 				scheduleRender();
 			}
 			return;
@@ -378,6 +396,8 @@ function createInteractiveController(args: {
 
 	return {
 		getDisplayState: () => overlay.getDisplayState(),
+		getSessionStatus: () => overlay.getSessionStatus(),
+		isProcessExited: () => overlay.isProcessExited(),
 		handleInput: (data) => overlay.handleInput(data),
 		render: () => overlay.render(tui.terminal.columns),
 		resize: (cols, rows) => {
@@ -419,6 +439,8 @@ function createReattachController(args: {
 
 	return {
 		getDisplayState: () => overlay.getDisplayState(),
+		getSessionStatus: () => overlay.getSessionStatus(),
+		isProcessExited: () => overlay.isProcessExited(),
 		handleInput: (data) => overlay.handleInput(data),
 		render: () => overlay.render(tui.terminal.columns),
 		resize: (cols, rows) => {

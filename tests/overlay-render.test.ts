@@ -242,6 +242,33 @@ describe("InteractiveShellOverlay render focus cues", () => {
 		}));
 	});
 
+	it("does not advertise Ctrl+G for non-monitored observer takeovers", async () => {
+		const { InteractiveShellOverlay } = await loadOverlay();
+		const session = createExistingSession();
+		const overlay = new InteractiveShellOverlay(
+			{ terminal: { columns: 120, rows: 40 }, requestRender: vi.fn() } as any,
+			{
+				fg: (_color: string, text: string) => text,
+				bg: (_color: string, text: string) => text,
+				bold: (text: string) => text,
+			} as any,
+			{
+				command: "pi",
+				existingSession: session as any,
+				sessionId: "observer-1",
+				startReadOnly: true,
+			},
+			config,
+			() => {},
+		);
+
+		overlay.handleInput("x");
+
+		const rendered = overlay.render(80).join("\n");
+		expect(rendered).not.toContain("Ctrl+G return to agent");
+		expect(rendered).not.toContain("Ctrl+G agent");
+	});
+
 	it("restores readonly observer mode after closing the session menu", async () => {
 		const { InteractiveShellOverlay } = await loadOverlay();
 		const session = createExistingSession();
