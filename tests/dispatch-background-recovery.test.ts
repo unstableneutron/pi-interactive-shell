@@ -29,6 +29,7 @@ async function setupHarness() {
 				overlayWidthPercent: 95,
 				overlayHeightPercent: 60,
 				focusShortcut: "alt+shift+f",
+				ptyProvider: "auto",
 				spawn: {
 					defaultAgent: "pi",
 					shortcut: "alt+shift+p",

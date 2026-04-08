@@ -78,9 +78,11 @@ describe("config + docs parity", () => {
 		expect(defaults.handsFreeQuietThreshold).toBe(8000);
 		expect(defaults.autoExitGracePeriod).toBe(15000);
 		expect(defaults.focusShortcut).toBe("alt+shift+f");
+		expect(defaults.ptyProvider).toBe("auto");
 		expect(defaults.spawn.defaultAgent).toBe("pi");
 		expect(defaults.spawn.shortcut).toBe("alt+shift+p");
 		expect(readme).toContain(`"focusShortcut": "${defaults.focusShortcut}"`);
+		expect(readme).toContain('"ptyProvider": "auto"');
 		expect(readme).toContain(`"defaultAgent": "${defaults.spawn.defaultAgent}"`);
 		expect(readme).toContain(`"shortcut": "${defaults.spawn.shortcut}"`);
 		expect(readme).toContain("Toggle focus between overlay and main chat");
@@ -92,6 +94,8 @@ describe("config + docs parity", () => {
 		expect(readme).toContain("Ctrl+G");
 		expect(readme).toContain("only after taking over a monitored hands-free or dispatch session");
 		expect(readme).toContain("Alt+Shift+P");
+		expect(readme).toContain("prefers zigpty when native bindings are available");
+		expect(readme).toContain("refuses zigpty's pipe fallback");
 		expect(readme).toContain(`"handsFreeQuietThreshold": ${defaults.handsFreeQuietThreshold}`);
 		expect(readme).toContain(`"autoExitGracePeriod": ${defaults.autoExitGracePeriod}`);
 		expect(readme).toContain(`Dispatch defaults \`autoExitOnQuiet: true\` — the session gets a 15s startup grace period`);

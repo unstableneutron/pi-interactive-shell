@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@mariozechner/pi-coding-agent";
+import type { PtyProvider } from "./pty-backend.js";
 
 export type SpawnAgent = "pi" | "codex" | "claude";
 
@@ -18,6 +19,7 @@ export interface InteractiveShellConfig {
 	overlayWidthPercent: number;
 	overlayHeightPercent: number;
 	focusShortcut: string;
+	ptyProvider: PtyProvider;
 	spawn: SpawnConfig;
 	scrollbackLines: number;
 	ansiReemit: boolean;
@@ -62,6 +64,7 @@ const DEFAULT_CONFIG: InteractiveShellConfig = {
 	overlayWidthPercent: 95,
 	overlayHeightPercent: 60,
 	focusShortcut: "alt+shift+f",
+	ptyProvider: "auto",
 	spawn: DEFAULT_SPAWN_CONFIG,
 	scrollbackLines: 5000,
 	ansiReemit: true,
@@ -116,6 +119,7 @@ export function loadConfig(cwd: string): InteractiveShellConfig {
 		overlayWidthPercent: clampPercent(merged.overlayWidthPercent, DEFAULT_CONFIG.overlayWidthPercent),
 		overlayHeightPercent: clampInt(merged.overlayHeightPercent, DEFAULT_CONFIG.overlayHeightPercent, 20, 90),
 		focusShortcut: resolveShortcut(merged.focusShortcut, DEFAULT_CONFIG.focusShortcut),
+		ptyProvider: resolvePtyProvider(merged.ptyProvider, DEFAULT_CONFIG.ptyProvider),
 		spawn: mergedSpawn,
 		scrollbackLines: clampInt(merged.scrollbackLines, DEFAULT_CONFIG.scrollbackLines, 200, 50000),
 		ansiReemit: merged.ansiReemit !== false,
@@ -215,6 +219,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function resolveSpawnAgent(value: unknown, fallback: SpawnAgent): SpawnAgent {
 	return value === "pi" || value === "codex" || value === "claude" ? value : fallback;
+}
+
+function resolvePtyProvider(value: unknown, fallback: PtyProvider): PtyProvider {
+	return value === "auto" || value === "zigpty" || value === "node-pty" ? value : fallback;
 }
 
 function resolveCommand(value: unknown, fallback: string): string {

@@ -1,11 +1,11 @@
 import { stripVTControlCharacters } from "node:util";
-import * as pty from "node-pty";
 import type { IBufferCell, Terminal as XtermTerminal } from "@xterm/headless";
 import xterm from "@xterm/headless";
 import { SerializeAddon } from "@xterm/addon-serialize";
+import { createPtyProcess } from "./pty-backend.js";
+import type { PtyProcess, PtyProvider } from "./pty-backend.js";
 import { sliceLogOutput, trimRawOutput } from "./pty-log.js";
 import { splitAroundDsr, buildCursorPositionResponse } from "./pty-protocol.js";
-import { ensureSpawnHelperExec } from "./spawn-helper.js";
 
 const Terminal = xterm.Terminal;
 
@@ -113,6 +113,7 @@ export interface PtySessionOptions {
 	rows?: number;
 	scrollback?: number;
 	ansiReemit?: boolean;
+	provider?: PtyProvider;
 }
 
 export interface PtySessionEvents {
@@ -136,7 +137,7 @@ class WriteQueue {
 }
 
 export class PtyTerminalSession {
-	private ptyProcess: pty.IPty;
+	private ptyProcess: PtyProcess;
 	private xterm: XtermTerminal;
 	private serializer: SerializeAddon | null = null;
 	private _exited = false;
@@ -173,6 +174,7 @@ export class PtyTerminalSession {
 			rows = 24,
 			scrollback = 5000,
 			ansiReemit = true,
+			provider = "auto",
 		} = options;
 
 		this.dataHandler = events.onData;
@@ -194,9 +196,10 @@ export class PtyTerminalSession {
 		const mergedEnv = env ? { ...process.env, ...env } : { ...process.env };
 		if (!mergedEnv.TERM) mergedEnv.TERM = "xterm-256color";
 
-		ensureSpawnHelperExec();
-
-		this.ptyProcess = pty.spawn(shell, shellArgs, {
+		this.ptyProcess = createPtyProcess({
+			provider,
+			file: shell,
+			args: shellArgs,
 			name: "xterm-256color",
 			cols,
 			rows,

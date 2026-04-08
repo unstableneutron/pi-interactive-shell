@@ -280,7 +280,14 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 		if (mode === "dispatch" && background) {
 			const id = generateSessionId(name);
 			const session = new PtyTerminalSession(
-				{ command: effectiveCommand, cwd: effectiveCwd, cols: 120, rows: 40, scrollback: config.scrollbackLines },
+				{
+					command: effectiveCommand,
+					cwd: effectiveCwd,
+					cols: 120,
+					rows: 40,
+					scrollback: config.scrollbackLines,
+					provider: config.ptyProvider,
+				},
 			);
 
 			const startTime = Date.now();

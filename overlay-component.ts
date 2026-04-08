@@ -139,6 +139,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 					rows,
 					scrollback: this.config.scrollbackLines,
 					ansiReemit: this.config.ansiReemit,
+					provider: this.config.ptyProvider,
 				},
 				ptyEvents,
 			);
