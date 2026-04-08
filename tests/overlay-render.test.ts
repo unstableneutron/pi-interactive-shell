@@ -7,6 +7,8 @@ const config: InteractiveShellConfig = {
 	overlayHeightPercent: 60,
 	focusShortcut: "alt+shift+f",
 	ptyProvider: "auto",
+	displayProvider: "auto",
+	allowMultiplexerPopup: true,
 	spawn: {
 		defaultAgent: "pi",
 		shortcut: "alt+shift+p",
@@ -68,7 +70,7 @@ function createExistingSession() {
 async function loadOverlay() {
 	vi.resetModules();
 	vi.doMock("@mariozechner/pi-tui", () => ({
-		matchesKey: () => false,
+		matchesKey: (data: string, key: string) => data === key,
 		truncateToWidth: (value: string, width: number) => value.length > width ? value.slice(0, width) : value,
 		visibleWidth: (value: string) => stripAnsi(value).length,
 	}));
@@ -134,5 +136,67 @@ describe("InteractiveShellOverlay render focus cues", () => {
 		expect(focused).toContain("SHELL FOCUSED");
 		expect(focused).toContain("╔");
 		expect(focused).toContain("╝");
+	});
+
+	it("keeps observer mode for background actions until explicit takeover", async () => {
+		const { InteractiveShellOverlay } = await loadOverlay();
+		const session = createExistingSession();
+		const onHandsFreeUpdate = vi.fn();
+		const done = vi.fn();
+		const overlay = new InteractiveShellOverlay(
+			{ terminal: { columns: 120, rows: 40 }, requestRender: vi.fn() } as any,
+			{
+				fg: (_color: string, text: string) => text,
+				bg: (_color: string, text: string) => text,
+				bold: (text: string) => text,
+			} as any,
+			{
+				command: "pi",
+				existingSession: session as any,
+				mode: "hands-free",
+				sessionId: "session-1",
+				onHandsFreeUpdate,
+			},
+			config,
+			done,
+		);
+
+		overlay.handleInput("ctrl+b");
+
+		expect(done).toHaveBeenCalledWith(expect.objectContaining({
+			backgrounded: true,
+			userTookOver: false,
+			displayControlState: "agent-control",
+			displayVisibilityState: "hidden",
+		}));
+		expect(onHandsFreeUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ status: "user-takeover" }));
+	});
+
+	it("restores readonly observer mode after closing the session menu", async () => {
+		const { InteractiveShellOverlay } = await loadOverlay();
+		const session = createExistingSession();
+		const overlay = new InteractiveShellOverlay(
+			{ terminal: { columns: 120, rows: 40 }, requestRender: vi.fn() } as any,
+			{
+				fg: (_color: string, text: string) => text,
+				bg: (_color: string, text: string) => text,
+				bold: (text: string) => text,
+			} as any,
+			{
+				command: "pi",
+				existingSession: session as any,
+				mode: "hands-free",
+				sessionId: "session-1",
+			},
+			config,
+			() => {},
+		);
+
+		overlay.handleInput("ctrl+q");
+		overlay.handleInput("escape");
+
+		const rendered = overlay.render(80).join("\n");
+		expect(rendered).toContain("🤖 Hands-free");
+		expect(rendered).toContain("🤖 Agent controlling");
 	});
 });

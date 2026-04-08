@@ -2,6 +2,9 @@
  * Shared types and interfaces for the interactive shell extension.
  */
 
+export type DisplayControlState = "agent-control" | "user-control";
+export type DisplayVisibilityState = "hidden" | "readonly-visible" | "interactive-visible";
+
 export interface InteractiveShellResult {
 	exitCode: number | null;
 	signal?: number;
@@ -11,6 +14,8 @@ export interface InteractiveShellResult {
 	timedOut?: boolean;
 	sessionId?: string;
 	userTookOver?: boolean;
+	displayControlState?: DisplayControlState;
+	displayVisibilityState?: DisplayVisibilityState;
 	/** When user triggers "Transfer" action, this contains the captured output */
 	transferred?: {
 		lines: string[];

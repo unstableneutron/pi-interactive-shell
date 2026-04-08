@@ -11,6 +11,8 @@ import {
 	type InteractiveShellOptions,
 	type DialogChoice,
 	type OverlayState,
+	type DisplayControlState,
+	type DisplayVisibilityState,
 	HEADER_LINES,
 	FOOTER_LINES_COMPACT,
 	formatDuration,
@@ -31,6 +33,9 @@ export class InteractiveShellOverlay implements Component, Focusable {
 
 	private state: OverlayState = "running";
 	private dialogSelection: DialogChoice = "transfer";
+	private dialogReturnState: OverlayState | null = null;
+	private displayControlState: DisplayControlState = "user-control";
+	private displayVisibilityState: DisplayVisibilityState = "interactive-visible";
 	private exitCountdown = 0;
 	private countdownInterval: ReturnType<typeof setInterval> | null = null;
 	private lastWidth = 0;
@@ -152,6 +157,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 
 		if (options.mode === "hands-free" || options.mode === "dispatch") {
 			this.state = "hands-free";
+			this.displayControlState = "agent-control";
+			this.displayVisibilityState = "readonly-visible";
 			this.sessionId = options.sessionId ?? generateSessionId(options.name);
 			sessionManager.registerActive({
 				id: this.sessionId,
@@ -164,6 +171,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 				getStatus: () => this.getSessionStatus(),
 				getRuntime: () => this.getRuntime(),
 				getResult: () => this.getCompletionResult(),
+				getDisplayState: () => this.getDisplayState(),
 				setUpdateInterval: (intervalMs) => this.setUpdateInterval(intervalMs),
 				setQuietThreshold: (thresholdMs) => this.setQuietThreshold(thresholdMs),
 				onComplete: (callback) => this.registerCompleteCallback(callback),
@@ -233,6 +241,13 @@ export class InteractiveShellOverlay implements Component, Focusable {
 	/** Get completion result (if session has ended) */
 	getCompletionResult(): InteractiveShellResult | undefined {
 		return this.completionResult;
+	}
+
+	getDisplayState(): { controlState: DisplayControlState; visibilityState: DisplayVisibilityState } {
+		return {
+			controlState: this.displayControlState,
+			visibilityState: this.displayVisibilityState,
+		};
 	}
 
 	/** Register a callback to be called when session completes */
@@ -510,6 +525,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 
 		this.stopHandsFreeUpdates();
 		this.state = "running";
+		this.displayControlState = "user-control";
+		this.displayVisibilityState = "interactive-visible";
 		this.userTookOver = true;
 
 		if (this.options.onHandsFreeUpdate) {
@@ -537,6 +554,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		if (!this.userTookOver || !this.sessionId || this.session.exited) return;
 
 		this.state = "hands-free";
+		this.displayControlState = "agent-control";
+		this.displayVisibilityState = "readonly-visible";
 		this.userTookOver = false;
 
 		// Re-register if streaming mode previously released the session
@@ -552,6 +571,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 				getStatus: () => this.getSessionStatus(),
 				getRuntime: () => this.getRuntime(),
 				getResult: () => this.getCompletionResult(),
+				getDisplayState: () => this.getDisplayState(),
 				setUpdateInterval: (intervalMs) => this.setUpdateInterval(intervalMs),
 				setQuietThreshold: (thresholdMs) => this.setQuietThreshold(thresholdMs),
 				onComplete: (callback) => this.registerCompleteCallback(callback),
@@ -620,6 +640,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		const handoffPreview = this.maybeBuildHandoffPreview("exit");
 		const handoff = this.maybeWriteHandoffSnapshot("exit");
 		const completionOutput = this.captureCompletionOutput();
+		this.displayVisibilityState = "hidden";
 		this.session.dispose();
 		const result: InteractiveShellResult = {
 			exitCode: this.session.exitCode,
@@ -628,6 +649,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			cancelled: false,
 			sessionId: this.sessionId ?? undefined,
 			userTookOver: this.userTookOver,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			completionOutput,
 			handoffPreview,
 			handoff,
@@ -657,6 +680,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 
 		const handoffPreview = this.maybeBuildHandoffPreview("detach");
 		const handoff = this.maybeWriteHandoffSnapshot("detach");
+		this.displayVisibilityState = "hidden";
 		const addOptions = this.sessionId
 			? { id: this.sessionId, noAutoCleanup: this.options.mode === "dispatch", startedAt: new Date(this.startTime) }
 			: undefined;
@@ -668,6 +692,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			cancelled: false,
 			sessionId: this.sessionId ?? undefined,
 			userTookOver: this.userTookOver,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			handoffPreview,
 			handoff,
 		};
@@ -693,6 +719,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		const handoffPreview = this.maybeBuildHandoffPreview("kill");
 		const handoff = this.maybeWriteHandoffSnapshot("kill");
 		const completionOutput = this.captureCompletionOutput();
+		this.displayVisibilityState = "hidden";
 		this.session.kill();
 		this.session.dispose();
 		const result: InteractiveShellResult = {
@@ -701,6 +728,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			cancelled: true,
 			sessionId: this.sessionId ?? undefined,
 			userTookOver: this.userTookOver,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			completionOutput,
 			handoffPreview,
 			handoff,
@@ -730,6 +759,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		const handoffPreview = this.maybeBuildHandoffPreview("transfer");
 		const handoff = this.maybeWriteHandoffSnapshot("transfer");
 
+		this.displayVisibilityState = "hidden";
 		this.session.kill();
 		this.session.dispose();
 		const result: InteractiveShellResult = {
@@ -739,6 +769,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			cancelled: false,
 			sessionId: this.sessionId ?? undefined,
 			userTookOver: this.userTookOver,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			transferred,
 			completionOutput,
 			handoffPreview,
@@ -785,6 +817,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		const handoffPreview = this.maybeBuildHandoffPreview("timeout");
 		const handoff = this.maybeWriteHandoffSnapshot("timeout");
 		const completionOutput = this.captureCompletionOutput();
+		this.displayVisibilityState = "hidden";
 		this.session.kill();
 		this.session.dispose();
 		const result: InteractiveShellResult = {
@@ -794,6 +827,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			timedOut: true,
 			sessionId: this.sessionId ?? undefined,
 			userTookOver: this.userTookOver,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			completionOutput,
 			handoffPreview,
 			handoff,
@@ -829,19 +864,12 @@ export class InteractiveShellOverlay implements Component, Focusable {
 
 		// Ctrl+T: Quick transfer - capture output and close (works in all states including "exited")
 		if (matchesKey(data, "ctrl+t")) {
-			// If in hands-free mode, trigger takeover first (notifies agent)
-			if (this.state === "hands-free") {
-				this.triggerUserTakeover();
-			}
 			this.finishWithTransfer();
 			return;
 		}
 
 		// Ctrl+B: Quick background - dismiss overlay, keep process running
 		if (matchesKey(data, "ctrl+b") && !this.session.exited) {
-			if (this.state === "hands-free") {
-				this.triggerUserTakeover();
-			}
 			this.finishWithBackground();
 			return;
 		}
@@ -855,10 +883,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 
 		// Ctrl+Q opens detach dialog (works in both hands-free and running)
 		if (matchesKey(data, "ctrl+q")) {
-			// If in hands-free mode, trigger takeover first (notifies agent)
-			if (this.state === "hands-free") {
-				this.triggerUserTakeover();
-			}
+			this.dialogReturnState = this.state;
 			this.state = "detach-dialog";
 			this.dialogSelection = (this.userTookOver && !this.session.exited) ? "return-to-agent" : "transfer";
 			this.tui.requestRender();
@@ -888,7 +913,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 
 	private handleDialogInput(data: string): void {
 		if (matchesKey(data, "escape")) {
-			this.state = "running";
+			this.state = this.dialogReturnState ?? "running";
+			this.dialogReturnState = null;
 			this.tui.requestRender();
 			return;
 		}
@@ -907,19 +933,24 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		if (matchesKey(data, "enter")) {
 			switch (this.dialogSelection) {
 				case "return-to-agent":
+					this.dialogReturnState = null;
 					this.returnToHandsFree();
 					break;
 				case "transfer":
+					this.dialogReturnState = null;
 					this.finishWithTransfer();
 					break;
 				case "kill":
+					this.dialogReturnState = null;
 					this.finishWithKill();
 					break;
 				case "background":
+					this.dialogReturnState = null;
 					this.finishWithBackground();
 					break;
 				case "cancel":
-					this.state = "running";
+					this.state = this.dialogReturnState ?? "running";
+					this.dialogReturnState = null;
 					this.tui.requestRender();
 					break;
 			}

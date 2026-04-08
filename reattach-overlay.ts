@@ -8,6 +8,8 @@ import {
 	type InteractiveShellResult,
 	type DialogChoice,
 	type OverlayState,
+	type DisplayControlState,
+	type DisplayVisibilityState,
 	HEADER_LINES,
 	FOOTER_LINES_COMPACT,
 	FOOTER_LINES_DIALOG,
@@ -26,6 +28,8 @@ export class ReattachOverlay implements Component, Focusable {
 
 	private state: OverlayState = "running";
 	private dialogSelection: DialogChoice = "transfer";
+	private displayControlState: DisplayControlState = "user-control";
+	private displayVisibilityState: DisplayVisibilityState = "interactive-visible";
 	private exitCountdown = 0;
 	private countdownInterval: ReturnType<typeof setInterval> | null = null;
 	private initialExitTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -137,12 +141,15 @@ export class ReattachOverlay implements Component, Focusable {
 		const handoffPreview = this.maybeBuildHandoffPreview("exit");
 		const handoff = this.maybeWriteHandoffSnapshot("exit");
 		const completionOutput = this.captureCompletionOutput();
+		this.displayVisibilityState = "hidden";
 		sessionManager.remove(this.bgSession.id);
 		this.done({
 			exitCode: this.session.exitCode,
 			signal: this.session.signal,
 			backgrounded: false,
 			cancelled: false,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			completionOutput,
 			handoffPreview,
 			handoff,
@@ -155,6 +162,7 @@ export class ReattachOverlay implements Component, Focusable {
 		this.stopCountdown();
 		const handoffPreview = this.maybeBuildHandoffPreview("detach");
 		const handoff = this.maybeWriteHandoffSnapshot("detach");
+		this.displayVisibilityState = "hidden";
 		this.session.setEventHandlers({});
 		if (this.session.exited) {
 			sessionManager.scheduleCleanup(this.bgSession.id);
@@ -164,6 +172,8 @@ export class ReattachOverlay implements Component, Focusable {
 			backgrounded: true,
 			backgroundId: this.bgSession.id,
 			cancelled: false,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			handoffPreview,
 			handoff,
 		});
@@ -176,11 +186,14 @@ export class ReattachOverlay implements Component, Focusable {
 		const handoffPreview = this.maybeBuildHandoffPreview("kill");
 		const handoff = this.maybeWriteHandoffSnapshot("kill");
 		const completionOutput = this.captureCompletionOutput();
+		this.displayVisibilityState = "hidden";
 		sessionManager.remove(this.bgSession.id);
 		this.done({
 			exitCode: null,
 			backgrounded: false,
 			cancelled: true,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			completionOutput,
 			handoffPreview,
 			handoff,
@@ -197,12 +210,15 @@ export class ReattachOverlay implements Component, Focusable {
 		const handoff = this.maybeWriteHandoffSnapshot("transfer");
 		const completionOutput = this.captureCompletionOutput();
 
+		this.displayVisibilityState = "hidden";
 		sessionManager.remove(this.bgSession.id);
 		this.done({
 			exitCode: this.session.exitCode,
 			signal: this.session.signal,
 			backgrounded: false,
 			cancelled: false,
+			displayControlState: this.displayControlState,
+			displayVisibilityState: this.displayVisibilityState,
 			transferred,
 			completionOutput,
 			handoffPreview,

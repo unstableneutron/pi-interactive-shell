@@ -1,4 +1,5 @@
 import { PtyTerminalSession } from "./pty-session.js";
+import type { DisplayControlState, DisplayVisibilityState } from "./types.js";
 
 export interface BackgroundSession {
 	id: string;
@@ -52,6 +53,7 @@ export interface ActiveSession {
 	getStatus: () => ActiveSessionStatus;
 	getRuntime: () => number;
 	getResult: () => ActiveSessionResult | undefined;
+	getDisplayState?: () => { controlState: DisplayControlState; visibilityState: DisplayVisibilityState };
 	setUpdateInterval?: (intervalMs: number) => void;
 	setQuietThreshold?: (thresholdMs: number) => void;
 	onComplete: (callback: () => void) => void;

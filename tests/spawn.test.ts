@@ -7,6 +7,8 @@ const config: InteractiveShellConfig = {
 	overlayHeightPercent: 60,
 	focusShortcut: "alt+shift+f",
 	ptyProvider: "auto",
+	displayProvider: "auto",
+	allowMultiplexerPopup: true,
 	spawn: {
 		defaultAgent: "pi",
 		shortcut: "alt+shift+p",
