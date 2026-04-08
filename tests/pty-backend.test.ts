@@ -77,6 +77,23 @@ describe("pty backend selection", () => {
 		expect(nodeSpawn).toHaveBeenCalledTimes(1);
 	});
 
+	it("uses node-pty when explicitly requested even if zigpty native bindings are available", async () => {
+		const { createPtyProcess, zigSpawn, nodeSpawn, ensureSpawnHelperExec } = await loadModule({ zigHasNative: true });
+		createPtyProcess({
+			provider: "node-pty",
+			file: "/bin/sh",
+			args: ["-c", "echo hi"],
+			cols: 80,
+			rows: 24,
+			cwd: "/tmp/project",
+			env: { TERM: "xterm-256color" },
+		});
+
+		expect(ensureSpawnHelperExec).toHaveBeenCalledTimes(1);
+		expect(nodeSpawn).toHaveBeenCalledTimes(1);
+		expect(zigSpawn).not.toHaveBeenCalled();
+	});
+
 	it("rejects explicit zigpty mode when only the pipe fallback is available", async () => {
 		const { createPtyProcess } = await loadModule({ zigHasNative: false });
 		expect(() =>

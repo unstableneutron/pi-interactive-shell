@@ -52,7 +52,7 @@
     "@xterm/addon-serialize": "^0.13.0",
     "@xterm/headless": "^5.5.0",
     "node-pty": "^1.1.0",
-    "zigpty": "^0.0.6"
+    "zigpty": "^0.1.0"
   },
   "scripts": {
     "postinstall": "node ./scripts/fix-spawn-helper.cjs",
