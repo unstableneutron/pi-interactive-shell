@@ -1,7 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
 import { isKeyRelease, isKeyRepeat, matchesKey } from "@mariozechner/pi-tui";
-import { InteractiveShellOverlay } from "./overlay-component.js";
-import { ReattachOverlay } from "./reattach-overlay.js";
+import { createPiTuiDisplayProvider } from "./display-provider-pi-tui.js";
 import { PtyTerminalSession } from "./pty-session.js";
 import type { InteractiveShellResult, HandsFreeUpdate } from "./types.js";
 import { sessionManager, generateSessionId } from "./session-manager.js";
@@ -148,20 +147,10 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 		coordinator.disposeMonitor(id);
 		sessionManager.unregisterActive(id, false);
 	};
-	const createOverlayUiOptions = (config: InteractiveShellConfig) => ({
-		overlay: true,
-		overlayOptions: {
-			width: `${config.overlayWidthPercent}%`,
-			maxHeight: `${config.overlayHeightPercent}%`,
-			anchor: "center",
-			margin: 1,
-			nonCapturing: true,
-		},
-		onHandle: (handle) => {
-			coordinator.setOverlayHandle(handle);
-			handle.focus();
-		},
-	});
+	const createDisplayProvider = (
+		ctx: Pick<ExtensionContext, "ui">,
+		config: InteractiveShellConfig,
+	) => createPiTuiDisplayProvider(ctx, coordinator, config);
 	const spawnOverlay = async (ctx: ExtensionContext, request?: SpawnRequest): Promise<void> => {
 		if (coordinator.isOverlayOpen()) {
 			ctx.ui.notify("An overlay is already open. Close it first.", "error");
@@ -180,16 +169,12 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 			return;
 		}
 		try {
-			const result = await ctx.ui.custom<InteractiveShellResult>(
-				(tui, theme, _kb, done) =>
-					new InteractiveShellOverlay(tui, theme, {
-						command: spawn.spawn.command,
-						cwd: spawn.spawn.cwd,
-						reason: spawn.spawn.reason,
-						onUnfocus: () => coordinator.unfocusOverlay(),
-					}, config, done),
-				createOverlayUiOptions(config),
-			);
+			const provider = createDisplayProvider(ctx, config);
+			const result = await provider.openInteractive({
+				command: spawn.spawn.command,
+				cwd: spawn.spawn.cwd,
+				reason: spawn.spawn.reason,
+			});
 			if (spawn.spawn.worktreePath) {
 				ctx.ui.notify(`Worktree left in place: ${spawn.spawn.worktreePath}`, "info");
 			}
@@ -321,39 +306,35 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 
 			let overlayPromise: Promise<InteractiveShellResult>;
 			try {
-				overlayPromise = ctx.ui.custom<InteractiveShellResult>(
-					(tui, theme, _kb, done) =>
-						new InteractiveShellOverlay(tui, theme, {
-							command: effectiveCommand,
-							cwd: effectiveCwd,
-							name,
-							reason: effectiveReason,
-							mode,
-							sessionId: generatedSessionId,
-							startedAt: overlayStartTime,
-							handsFreeUpdateMode: handsFree?.updateMode,
-							handsFreeUpdateInterval: handsFree?.updateInterval,
-							handsFreeQuietThreshold: handsFree?.quietThreshold,
-							handsFreeUpdateMaxChars: handsFree?.updateMaxChars,
-							handsFreeMaxTotalChars: handsFree?.maxTotalChars,
-							autoExitOnQuiet: mode === "dispatch"
-								? handsFree?.autoExitOnQuiet !== false
-								: handsFree?.autoExitOnQuiet === true,
-							autoExitGracePeriod: handsFree?.gracePeriod ?? config.autoExitGracePeriod,
-							onUnfocus: () => coordinator.unfocusOverlay(),
-							onHandsFreeUpdate: mode === "hands-free"
-								? makeNonBlockingUpdateHandler(pi)
-								: undefined,
-							handoffPreviewEnabled: handoffPreview?.enabled,
-							handoffPreviewLines: handoffPreview?.lines,
-							handoffPreviewMaxChars: handoffPreview?.maxChars,
-							handoffSnapshotEnabled: handoffSnapshot?.enabled,
-							handoffSnapshotLines: handoffSnapshot?.lines,
-							handoffSnapshotMaxChars: handoffSnapshot?.maxChars,
-							timeout,
-						}, config, done),
-					createOverlayUiOptions(config),
-				);
+				const provider = createDisplayProvider(ctx, config);
+				overlayPromise = provider.openInteractive({
+					command: effectiveCommand,
+					cwd: effectiveCwd,
+					name,
+					reason: effectiveReason,
+					mode,
+					sessionId: generatedSessionId,
+					startedAt: overlayStartTime,
+					handsFreeUpdateMode: handsFree?.updateMode,
+					handsFreeUpdateInterval: handsFree?.updateInterval,
+					handsFreeQuietThreshold: handsFree?.quietThreshold,
+					handsFreeUpdateMaxChars: handsFree?.updateMaxChars,
+					handsFreeMaxTotalChars: handsFree?.maxTotalChars,
+					autoExitOnQuiet: mode === "dispatch"
+						? handsFree?.autoExitOnQuiet !== false
+						: handsFree?.autoExitOnQuiet === true,
+					autoExitGracePeriod: handsFree?.gracePeriod ?? config.autoExitGracePeriod,
+					onHandsFreeUpdate: mode === "hands-free"
+						? makeNonBlockingUpdateHandler(pi)
+						: undefined,
+					handoffPreviewEnabled: handoffPreview?.enabled,
+					handoffPreviewLines: handoffPreview?.lines,
+					handoffPreviewMaxChars: handoffPreview?.maxChars,
+					handoffSnapshotEnabled: handoffSnapshot?.enabled,
+					handoffSnapshotLines: handoffSnapshot?.lines,
+					handoffSnapshotMaxChars: handoffSnapshot?.maxChars,
+					timeout,
+				});
 			} catch (error) {
 				coordinator.endOverlay();
 				throw error;
@@ -395,73 +376,69 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 
 		let result: InteractiveShellResult;
 		try {
-			result = await ctx.ui.custom<InteractiveShellResult>(
-				(tui, theme, _kb, done) =>
-					new InteractiveShellOverlay(tui, theme, {
-						command: effectiveCommand,
-						cwd: effectiveCwd,
-						name,
-						reason: effectiveReason,
-						mode,
-						sessionId: generatedSessionId,
-						handsFreeUpdateMode: handsFree?.updateMode,
-						handsFreeUpdateInterval: handsFree?.updateInterval,
-						handsFreeQuietThreshold: handsFree?.quietThreshold,
-						handsFreeUpdateMaxChars: handsFree?.updateMaxChars,
-						handsFreeMaxTotalChars: handsFree?.maxTotalChars,
-						autoExitOnQuiet: handsFree?.autoExitOnQuiet,
-						autoExitGracePeriod: handsFree?.gracePeriod ?? config.autoExitGracePeriod,
-						onUnfocus: () => coordinator.unfocusOverlay(),
-						streamingMode: mode === "hands-free",
-						onHandsFreeUpdate: mode === "hands-free"
-							? (update) => {
-								let statusText: string;
-								switch (update.status) {
-									case "user-takeover":
-										statusText = `User took over session ${update.sessionId}`;
-										break;
-									case "agent-resumed":
-										statusText = `Agent resumed monitoring session ${update.sessionId}`;
-										break;
-									case "exited":
-										statusText = `Session ${update.sessionId} exited`;
-										break;
-									case "killed":
-										statusText = `Session ${update.sessionId} killed`;
-										break;
-									default: {
-										const budgetInfo = update.budgetExhausted ? " [budget exhausted]" : "";
-										statusText = `Session ${update.sessionId} running (${formatDurationMs(update.runtime)})${budgetInfo}`;
-									}
-								}
-								const newOutput = update.status === "running" && update.tail.length > 0
-									? `\n\n${update.tail.join("\n")}`
-									: "";
-								onUpdate?.({
-									content: [{ type: "text", text: statusText + newOutput }],
-									details: {
-										status: update.status,
-										sessionId: update.sessionId,
-										runtime: update.runtime,
-										newChars: update.tail.join("\n").length,
-										totalCharsSent: update.totalCharsSent,
-										budgetExhausted: update.budgetExhausted,
-										userTookOver: update.userTookOver,
-									},
-								});
-								pi.events.emit("interactive-shell:update", update);
+			const provider = createDisplayProvider(ctx, config);
+			result = await provider.openInteractive({
+				command: effectiveCommand,
+				cwd: effectiveCwd,
+				name,
+				reason: effectiveReason,
+				mode,
+				sessionId: generatedSessionId,
+				handsFreeUpdateMode: handsFree?.updateMode,
+				handsFreeUpdateInterval: handsFree?.updateInterval,
+				handsFreeQuietThreshold: handsFree?.quietThreshold,
+				handsFreeUpdateMaxChars: handsFree?.updateMaxChars,
+				handsFreeMaxTotalChars: handsFree?.maxTotalChars,
+				autoExitOnQuiet: handsFree?.autoExitOnQuiet,
+				autoExitGracePeriod: handsFree?.gracePeriod ?? config.autoExitGracePeriod,
+				streamingMode: mode === "hands-free",
+				onHandsFreeUpdate: mode === "hands-free"
+					? (update) => {
+						let statusText: string;
+						switch (update.status) {
+							case "user-takeover":
+								statusText = `User took over session ${update.sessionId}`;
+								break;
+							case "agent-resumed":
+								statusText = `Agent resumed monitoring session ${update.sessionId}`;
+								break;
+							case "exited":
+								statusText = `Session ${update.sessionId} exited`;
+								break;
+							case "killed":
+								statusText = `Session ${update.sessionId} killed`;
+								break;
+							default: {
+								const budgetInfo = update.budgetExhausted ? " [budget exhausted]" : "";
+								statusText = `Session ${update.sessionId} running (${formatDurationMs(update.runtime)})${budgetInfo}`;
 							}
-							: undefined,
-						handoffPreviewEnabled: handoffPreview?.enabled,
-						handoffPreviewLines: handoffPreview?.lines,
-						handoffPreviewMaxChars: handoffPreview?.maxChars,
-						handoffSnapshotEnabled: handoffSnapshot?.enabled,
-						handoffSnapshotLines: handoffSnapshot?.lines,
-						handoffSnapshotMaxChars: handoffSnapshot?.maxChars,
-						timeout,
-					}, config, done),
-				createOverlayUiOptions(config),
-			);
+						}
+						const newOutput = update.status === "running" && update.tail.length > 0
+							? `\n\n${update.tail.join("\n")}`
+							: "";
+						onUpdate?.({
+							content: [{ type: "text", text: statusText + newOutput }],
+							details: {
+								status: update.status,
+								sessionId: update.sessionId,
+								runtime: update.runtime,
+								newChars: update.tail.join("\n").length,
+								totalCharsSent: update.totalCharsSent,
+								budgetExhausted: update.budgetExhausted,
+								userTookOver: update.userTookOver,
+							},
+						});
+						pi.events.emit("interactive-shell:update", update);
+					}
+					: undefined,
+				handoffPreviewEnabled: handoffPreview?.enabled,
+				handoffPreviewLines: handoffPreview?.lines,
+				handoffPreviewMaxChars: handoffPreview?.maxChars,
+				handoffSnapshotEnabled: handoffSnapshot?.enabled,
+				handoffSnapshotLines: handoffSnapshot?.lines,
+				handoffSnapshotMaxChars: handoffSnapshot?.maxChars,
+				timeout,
+			});
 		} finally {
 			coordinator.endOverlay();
 		}
@@ -800,40 +777,36 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 				const attachStartTime = bgSession.startedAt.getTime();
 				let overlayPromise: Promise<InteractiveShellResult>;
 				try {
-					overlayPromise = ctx.ui.custom<InteractiveShellResult>(
-						(tui, theme, _kb, done) =>
-							new InteractiveShellOverlay(tui, theme, {
-								command: bgSession.command,
-								existingSession: bgSession.session,
-								sessionId: reattachSessionId,
-								mode,
-								cwd: cwd ?? ctx.cwd,
-								name: bgSession.name,
-								reason: bgSession.reason ?? reason,
-								startedAt: attachStartTime,
-								handsFreeUpdateMode: handsFree?.updateMode,
-								handsFreeUpdateInterval: handsFree?.updateInterval,
-								handsFreeQuietThreshold: handsFree?.quietThreshold,
-								handsFreeUpdateMaxChars: handsFree?.updateMaxChars,
-								handsFreeMaxTotalChars: handsFree?.maxTotalChars,
-								autoExitOnQuiet: mode === "dispatch"
-									? handsFree?.autoExitOnQuiet !== false
-									: handsFree?.autoExitOnQuiet === true,
-								autoExitGracePeriod: handsFree?.gracePeriod ?? config.autoExitGracePeriod,
-								onUnfocus: () => coordinator.unfocusOverlay(),
-								onHandsFreeUpdate: mode === "hands-free"
-									? makeNonBlockingUpdateHandler(pi)
-									: undefined,
-								handoffPreviewEnabled: handoffPreview?.enabled,
-								handoffPreviewLines: handoffPreview?.lines,
-								handoffPreviewMaxChars: handoffPreview?.maxChars,
-								handoffSnapshotEnabled: handoffSnapshot?.enabled,
-								handoffSnapshotLines: handoffSnapshot?.lines,
-								handoffSnapshotMaxChars: handoffSnapshot?.maxChars,
-								timeout,
-							}, config, done),
-						createOverlayUiOptions(config),
-					);
+					const provider = createDisplayProvider(ctx, config);
+					overlayPromise = provider.openInteractive({
+						command: bgSession.command,
+						existingSession: bgSession.session,
+						sessionId: reattachSessionId,
+						mode,
+						cwd: cwd ?? ctx.cwd,
+						name: bgSession.name,
+						reason: bgSession.reason ?? reason,
+						startedAt: attachStartTime,
+						handsFreeUpdateMode: handsFree?.updateMode,
+						handsFreeUpdateInterval: handsFree?.updateInterval,
+						handsFreeQuietThreshold: handsFree?.quietThreshold,
+						handsFreeUpdateMaxChars: handsFree?.updateMaxChars,
+						handsFreeMaxTotalChars: handsFree?.maxTotalChars,
+						autoExitOnQuiet: mode === "dispatch"
+							? handsFree?.autoExitOnQuiet !== false
+							: handsFree?.autoExitOnQuiet === true,
+						autoExitGracePeriod: handsFree?.gracePeriod ?? config.autoExitGracePeriod,
+						onHandsFreeUpdate: mode === "hands-free"
+							? makeNonBlockingUpdateHandler(pi)
+							: undefined,
+						handoffPreviewEnabled: handoffPreview?.enabled,
+						handoffPreviewLines: handoffPreview?.lines,
+						handoffPreviewMaxChars: handoffPreview?.maxChars,
+						handoffSnapshotEnabled: handoffSnapshot?.enabled,
+						handoffSnapshotLines: handoffSnapshot?.lines,
+						handoffSnapshotMaxChars: handoffSnapshot?.maxChars,
+						timeout,
+					});
 				} catch (error) {
 					coordinator.endOverlay();
 					restoreAttachSession();
@@ -1039,18 +1012,13 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 
 			const config = loadRuntimeConfig(ctx.cwd);
 			try {
-				const result = await ctx.ui.custom<InteractiveShellResult>(
-					(tui, theme, _kb, done) =>
-						new ReattachOverlay(
-							tui,
-							theme,
-							{ id: session.id, command: session.command, reason: session.reason, session: session.session },
-							config,
-							done,
-							() => coordinator.unfocusOverlay(),
-						),
-					createOverlayUiOptions(config),
-				);
+				const provider = createDisplayProvider(ctx, config);
+				const result = await provider.openReattach({
+					id: session.id,
+					command: session.command,
+					reason: session.reason,
+					session: session.session,
+				});
 
 				emitTransferredOutput(pi, result, targetId);
 

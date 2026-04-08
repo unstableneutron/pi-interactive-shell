@@ -15,8 +15,10 @@ describe("module smoke loads", () => {
 		const extension = await import("../index.js");
 		const overlay = await import("../overlay-component.js");
 		const reattach = await import("../reattach-overlay.js");
+		const displayProvider = await import("../display-provider.js");
 		expect(typeof extension.default).toBe("function");
 		expect(typeof overlay.InteractiveShellOverlay).toBe("function");
 		expect(typeof reattach.ReattachOverlay).toBe("function");
+		expect(typeof displayProvider.resolveDisplayProvider).toBe("function");
 	});
 });

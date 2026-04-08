@@ -1,47 +1,84 @@
-import type { OverlayHandle } from "@mariozechner/pi-tui";
 import type { HeadlessDispatchMonitor } from "./headless-monitor.js";
+
+export interface DisplaySurfaceHandle {
+	focus(): void;
+	unfocus(): void;
+	isFocused(): boolean;
+}
 
 /** Centralizes overlay, monitor, widget, and completion-suppression state for the extension runtime. */
 export class InteractiveShellCoordinator {
-	private overlayOpen = false;
-	private overlayHandle: OverlayHandle | null = null;
+	private displaySurfaceOpen = false;
+	private displaySurfaceHandle: DisplaySurfaceHandle | null = null;
 	private headlessMonitors = new Map<string, HeadlessDispatchMonitor>();
 	private bgWidgetCleanup: (() => void) | null = null;
 	private agentHandledCompletion = new Set<string>();
 
-	isOverlayOpen(): boolean {
-		return this.overlayOpen;
+	isDisplaySurfaceOpen(): boolean {
+		return this.displaySurfaceOpen;
 	}
 
-	beginOverlay(): boolean {
-		if (this.overlayOpen) return false;
-		this.overlayOpen = true;
+	beginDisplaySurface(): boolean {
+		if (this.displaySurfaceOpen) return false;
+		this.displaySurfaceOpen = true;
 		return true;
 	}
 
+	endDisplaySurface(): void {
+		this.displaySurfaceOpen = false;
+		this.clearDisplaySurfaceHandle();
+	}
+
+	focusDisplaySurface(): void {
+		this.displaySurfaceHandle?.focus();
+	}
+
+	unfocusDisplaySurface(): void {
+		this.displaySurfaceHandle?.unfocus();
+	}
+
+	isDisplaySurfaceFocused(): boolean {
+		return this.displaySurfaceHandle?.isFocused() === true;
+	}
+
+	setDisplaySurfaceHandle(handle: DisplaySurfaceHandle): void {
+		this.displaySurfaceHandle = handle;
+	}
+
+	clearDisplaySurfaceHandle(): void {
+		this.displaySurfaceHandle = null;
+	}
+
+	isOverlayOpen(): boolean {
+		return this.isDisplaySurfaceOpen();
+	}
+
+	beginOverlay(): boolean {
+		return this.beginDisplaySurface();
+	}
+
 	endOverlay(): void {
-		this.overlayOpen = false;
-		this.clearOverlayHandle();
+		this.endDisplaySurface();
 	}
 
 	focusOverlay(): void {
-		this.overlayHandle?.focus();
+		this.focusDisplaySurface();
 	}
 
 	unfocusOverlay(): void {
-		this.overlayHandle?.unfocus();
+		this.unfocusDisplaySurface();
 	}
 
 	isOverlayFocused(): boolean {
-		return this.overlayHandle?.isFocused() === true;
+		return this.isDisplaySurfaceFocused();
 	}
 
-	setOverlayHandle(handle: OverlayHandle): void {
-		this.overlayHandle = handle;
+	setOverlayHandle(handle: DisplaySurfaceHandle): void {
+		this.setDisplaySurfaceHandle(handle);
 	}
 
 	clearOverlayHandle(): void {
-		this.overlayHandle = null;
+		this.clearDisplaySurfaceHandle();
 	}
 
 	markAgentHandledCompletion(sessionId: string): void {

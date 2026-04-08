@@ -9,6 +9,8 @@
   "files": [
     "index.ts",
     "config.ts",
+    "display-provider.ts",
+    "display-provider-pi-tui.ts",
     "key-encoding.ts",
     "overlay-component.ts",
     "pty-session.ts",
