@@ -11,6 +11,7 @@
     "config.ts",
     "display-provider.ts",
     "display-provider-pi-tui.ts",
+    "display-provider-zellij.ts",
     "key-encoding.ts",
     "overlay-component.ts",
     "pty-session.ts",

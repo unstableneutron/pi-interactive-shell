@@ -107,8 +107,9 @@ describe("config + docs parity", () => {
 		expect(readme).toContain(`"handsFreeQuietThreshold": ${defaults.handsFreeQuietThreshold}`);
 		expect(readme).toContain(`"autoExitGracePeriod": ${defaults.autoExitGracePeriod}`);
 		expect(readme).toContain(`Dispatch defaults \`autoExitOnQuiet: true\` — the session gets a 15s startup grace period`);
-		expect(readme).toContain("runtime still opens the built-in pi-tui surface until multiplexer providers land");
-		expect(readme).toContain('explicit `"zellij"` and `"tmux"` fall back to pi-tui unless Pi is already running inside the matching multiplexer');
+		expect(readme).toContain("opens a zellij floating pane that starts in read-only observer mode");
+		expect(readme).toContain('`"tmux"` remains a planned provider and currently falls back to pi-tui');
+		expect(readme).toContain("fails closed to the built-in pi-tui overlay");
 		expect(skill).toContain("~8s of quiet");
 		expect(toolSchema).toContain(`default: ${defaults.handsFreeQuietThreshold}ms`);
 		expect(toolSchema).toContain(`default: ${defaults.autoExitGracePeriod}ms`);

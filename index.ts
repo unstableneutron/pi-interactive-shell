@@ -1,6 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
 import { isKeyRelease, isKeyRepeat, matchesKey } from "@mariozechner/pi-tui";
 import { createPiTuiDisplayProvider } from "./display-provider-pi-tui.js";
+import { createZellijDisplayProvider } from "./display-provider-zellij.js";
+import { detectDisplayEnvironment, resolveDisplayProvider } from "./display-provider.js";
 import { PtyTerminalSession } from "./pty-session.js";
 import type { InteractiveShellResult, HandsFreeUpdate } from "./types.js";
 import { sessionManager, generateSessionId } from "./session-manager.js";
@@ -170,7 +172,33 @@ export default function interactiveShellExtension(pi: ExtensionAPI) {
 	const createDisplayProvider = (
 		ctx: Pick<ExtensionContext, "ui">,
 		config: InteractiveShellConfig,
-	) => createPiTuiDisplayProvider(ctx, coordinator, config);
+	) => {
+		const piTuiProvider = createPiTuiDisplayProvider(ctx, coordinator, config);
+		const resolvedProvider = resolveDisplayProvider(detectDisplayEnvironment(config));
+		if (resolvedProvider === "zellij") {
+			const zellijProvider = createZellijDisplayProvider(config);
+			if (zellijProvider.canActivate()) {
+				return {
+					name: zellijProvider.name,
+					openInteractive: async (options: Parameters<typeof zellijProvider.openInteractive>[0]) => {
+						try {
+							return await zellijProvider.openInteractive(options);
+						} catch {
+							return piTuiProvider.openInteractive(options);
+						}
+					},
+					openReattach: async (session: Parameters<typeof zellijProvider.openReattach>[0]) => {
+						try {
+							return await zellijProvider.openReattach(session);
+						} catch {
+							return piTuiProvider.openReattach(session);
+						}
+					},
+				};
+			}
+		}
+		return piTuiProvider;
+	};
 	const spawnOverlay = async (ctx: ExtensionContext, request?: SpawnRequest): Promise<void> => {
 		if (coordinator.isOverlayOpen()) {
 			ctx.ui.notify("An overlay is already open. Close it first.", "error");

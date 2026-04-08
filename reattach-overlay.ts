@@ -88,6 +88,13 @@ export class ReattachOverlay implements Component, Focusable {
 		return this.bgSession.session;
 	}
 
+	getDisplayState(): { controlState: DisplayControlState; visibilityState: DisplayVisibilityState } {
+		return {
+			controlState: this.displayControlState,
+			visibilityState: this.displayVisibilityState,
+		};
+	}
+
 	private debouncedRender(): void {
 		if (this.renderTimeout) {
 			clearTimeout(this.renderTimeout);
@@ -154,6 +161,10 @@ export class ReattachOverlay implements Component, Focusable {
 			handoffPreview,
 			handoff,
 		});
+	}
+
+	backgroundSession(): void {
+		this.finishWithBackground();
 	}
 
 	private finishWithBackground(): void {

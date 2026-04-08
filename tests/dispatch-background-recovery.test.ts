@@ -30,7 +30,7 @@ async function setupHarness() {
 				overlayHeightPercent: 60,
 				focusShortcut: "alt+shift+f",
 				ptyProvider: "auto",
-				displayProvider: "auto",
+				displayProvider: "pi-tui",
 				allowMultiplexerPopup: true,
 				spawn: {
 					defaultAgent: "pi",
