@@ -32,7 +32,7 @@ pi install npm:pi-interactive-shell
 
 The `interactive-shell` skill is automatically symlinked to `~/.pi/agent/skills/interactive-shell/`.
 
-**Requires:** Node.js, build tools for `node-pty` (Xcode CLI tools on macOS).
+**Requires:** Node.js. `auto` prefers zigpty's native backend when available and falls back to `node-pty` for compatibility.
 
 ## Modes
 
@@ -307,6 +307,7 @@ Shortcut settings are pinned at startup. If you change `focusShortcut` or `spawn
   "overlayWidthPercent": 95,
   "overlayHeightPercent": 60,
   "focusShortcut": "alt+shift+f",
+  "ptyProvider": "auto",
   "spawn": {
     "defaultAgent": "pi",
     "shortcut": "alt+shift+p",
@@ -349,6 +350,7 @@ Shortcut settings are pinned at startup. If you change `focusShortcut` or `spawn
 | `overlayWidthPercent` | 95 | Overlay width (10-100%) |
 | `overlayHeightPercent` | 60 | Overlay height (20-90%) |
 | `focusShortcut` | "alt+shift+f" | Toggle focus between overlay and main chat |
+| `ptyProvider` | `"auto"` | PTY backend selection: `auto` prefers zigpty when native bindings are available, otherwise falls back to node-pty; `zigpty` requires native zigpty; `node-pty` always uses the existing backend |
 | `spawn.defaultAgent` | "pi" | Configured default spawn agent for `/spawn`, the spawn shortcut, and agent-side structured spawn |
 | `spawn.shortcut` | "alt+shift+p" | Keyboard shortcut that launches the configured default spawn agent |
 | `spawn.commands.<agent>` | `pi` / `codex` / `claude` | Executable or path override per spawn agent |
@@ -377,7 +379,7 @@ Shortcut settings are pinned at startup. If you change `focusShortcut` or `spawn
 ## How It Works
 
 ```
-interactive_shell → node-pty → subprocess
+interactive_shell → configured PTY backend (zigpty | node-pty) → subprocess
                   ↓
             xterm-headless (terminal emulation)
                   ↓
@@ -385,6 +387,8 @@ interactive_shell → node-pty → subprocess
 ```
 
 Full PTY. The subprocess thinks it's in a real terminal.
+
+`auto` prefers zigpty's native backend, falls back to node-pty for compatibility, and refuses zigpty's pipe fallback so interactive sessions still run inside a real PTY.
 
 ## Example Workflow: Plan, Implement, Review
 
