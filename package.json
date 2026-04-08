@@ -12,6 +12,7 @@
     "key-encoding.ts",
     "overlay-component.ts",
     "pty-session.ts",
+    "pty-backend.ts",
     "reattach-overlay.ts",
     "session-manager.ts",
     "tool-schema.ts",
@@ -50,7 +51,8 @@
     "@sinclair/typebox": "^0.34.40",
     "@xterm/addon-serialize": "^0.13.0",
     "@xterm/headless": "^5.5.0",
-    "node-pty": "^1.1.0"
+    "node-pty": "^1.1.0",
+    "zigpty": "^0.0.6"
   },
   "scripts": {
     "postinstall": "node ./scripts/fix-spawn-helper.cjs",
