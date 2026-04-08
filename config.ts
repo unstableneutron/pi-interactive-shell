@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@mariozechner/pi-coding-agent";
+import type { DisplayProviderName } from "./display-provider.js";
 import type { PtyProvider } from "./pty-backend.js";
 
 export type SpawnAgent = "pi" | "codex" | "claude";
@@ -20,6 +21,8 @@ export interface InteractiveShellConfig {
 	overlayHeightPercent: number;
 	focusShortcut: string;
 	ptyProvider: PtyProvider;
+	displayProvider: DisplayProviderName;
+	allowMultiplexerPopup: boolean;
 	spawn: SpawnConfig;
 	scrollbackLines: number;
 	ansiReemit: boolean;
@@ -65,6 +68,8 @@ const DEFAULT_CONFIG: InteractiveShellConfig = {
 	overlayHeightPercent: 60,
 	focusShortcut: "alt+shift+f",
 	ptyProvider: "auto",
+	displayProvider: "auto",
+	allowMultiplexerPopup: true,
 	spawn: DEFAULT_SPAWN_CONFIG,
 	scrollbackLines: 5000,
 	ansiReemit: true,
@@ -120,6 +125,8 @@ export function loadConfig(cwd: string): InteractiveShellConfig {
 		overlayHeightPercent: clampInt(merged.overlayHeightPercent, DEFAULT_CONFIG.overlayHeightPercent, 20, 90),
 		focusShortcut: resolveShortcut(merged.focusShortcut, DEFAULT_CONFIG.focusShortcut),
 		ptyProvider: resolvePtyProvider(merged.ptyProvider, DEFAULT_CONFIG.ptyProvider),
+		displayProvider: resolveDisplayProvider(merged.displayProvider, DEFAULT_CONFIG.displayProvider),
+		allowMultiplexerPopup: resolveBoolean(merged.allowMultiplexerPopup, DEFAULT_CONFIG.allowMultiplexerPopup),
 		spawn: mergedSpawn,
 		scrollbackLines: clampInt(merged.scrollbackLines, DEFAULT_CONFIG.scrollbackLines, 200, 50000),
 		ansiReemit: merged.ansiReemit !== false,
@@ -223,6 +230,12 @@ function resolveSpawnAgent(value: unknown, fallback: SpawnAgent): SpawnAgent {
 
 function resolvePtyProvider(value: unknown, fallback: PtyProvider): PtyProvider {
 	return value === "auto" || value === "zigpty" || value === "node-pty" ? value : fallback;
+}
+
+function resolveDisplayProvider(value: unknown, fallback: DisplayProviderName): DisplayProviderName {
+	return value === "auto" || value === "pi-tui" || value === "zellij" || value === "tmux"
+		? value
+		: fallback;
 }
 
 function resolveCommand(value: unknown, fallback: string): string {

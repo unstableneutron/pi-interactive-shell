@@ -79,10 +79,14 @@ describe("config + docs parity", () => {
 		expect(defaults.autoExitGracePeriod).toBe(15000);
 		expect(defaults.focusShortcut).toBe("alt+shift+f");
 		expect(defaults.ptyProvider).toBe("auto");
+		expect(defaults.displayProvider).toBe("auto");
+		expect(defaults.allowMultiplexerPopup).toBe(true);
 		expect(defaults.spawn.defaultAgent).toBe("pi");
 		expect(defaults.spawn.shortcut).toBe("alt+shift+p");
 		expect(readme).toContain(`"focusShortcut": "${defaults.focusShortcut}"`);
 		expect(readme).toContain('"ptyProvider": "auto"');
+		expect(readme).toContain('"displayProvider": "auto"');
+		expect(readme).toContain('"allowMultiplexerPopup": true');
 		expect(readme).toContain(`"defaultAgent": "${defaults.spawn.defaultAgent}"`);
 		expect(readme).toContain(`"shortcut": "${defaults.spawn.shortcut}"`);
 		expect(readme).toContain("Toggle focus between overlay and main chat");

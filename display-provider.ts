@@ -38,3 +38,15 @@ export function resolveDisplayProvider(env: DisplayEnvironment): ResolvedDisplay
 	if (env.insideTmux) return "tmux";
 	return "pi-tui";
 }
+
+export function detectDisplayEnvironment(config: {
+	displayProvider: DisplayProviderName;
+	allowMultiplexerPopup: boolean;
+}): DisplayEnvironment {
+	return {
+		configuredProvider: config.displayProvider,
+		allowMultiplexerPopup: config.allowMultiplexerPopup,
+		insideTmux: Boolean(process.env.TMUX),
+		insideZellij: Boolean(process.env.ZELLIJ),
+	};
+}
