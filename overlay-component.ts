@@ -155,6 +155,12 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		this.currentUpdateInterval = options.handsFreeUpdateInterval ?? config.handsFreeUpdateInterval;
 		this.currentQuietThreshold = options.handsFreeQuietThreshold ?? config.handsFreeQuietThreshold;
 
+		if (options.startReadOnly) {
+			this.state = "observer";
+			this.displayControlState = "agent-control";
+			this.displayVisibilityState = "readonly-visible";
+		}
+
 		if (options.mode === "hands-free" || options.mode === "dispatch") {
 			this.state = "hands-free";
 			this.displayControlState = "agent-control";
@@ -514,22 +520,25 @@ export class InteractiveShellOverlay implements Component, Focusable {
 	}
 
 	private triggerUserTakeover(): void {
-		if (this.state !== "hands-free" || !this.sessionId) return;
+		if (this.state !== "hands-free" && this.state !== "observer") return;
 
-		// Flush any pending output before stopping updates
-		// In interval mode, hasUnsentData is not tracked, so always flush
-		if (this.hasUnsentData || this.updateMode === "interval") {
-			this.emitHandsFreeUpdate();
-			this.hasUnsentData = false;
+		const monitoredMode = this.state === "hands-free" && Boolean(this.sessionId);
+		if (monitoredMode) {
+			// Flush any pending output before stopping updates
+			// In interval mode, hasUnsentData is not tracked, so always flush
+			if (this.hasUnsentData || this.updateMode === "interval") {
+				this.emitHandsFreeUpdate();
+				this.hasUnsentData = false;
+			}
+			this.stopHandsFreeUpdates();
 		}
 
-		this.stopHandsFreeUpdates();
 		this.state = "running";
 		this.displayControlState = "user-control";
 		this.displayVisibilityState = "interactive-visible";
 		this.userTookOver = true;
 
-		if (this.options.onHandsFreeUpdate) {
+		if (monitoredMode && this.options.onHandsFreeUpdate && this.sessionId) {
 			this.options.onHandsFreeUpdate({
 				status: "user-takeover",
 				sessionId: this.sessionId,
@@ -543,7 +552,7 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		}
 		// In streaming mode (blocking tool call), unregister now since the agent
 		// gets the result via tool return. Otherwise keep registered for queries.
-		if (this.options.streamingMode) {
+		if (monitoredMode && this.options.streamingMode) {
 			this.unregisterActiveSession(true);
 		}
 
@@ -595,9 +604,16 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		this.tui.requestRender();
 	}
 
+	private canReturnToAgent(): boolean {
+		return this.userTookOver
+			&& !this.session.exited
+			&& (this.options.mode === "hands-free" || this.options.mode === "dispatch")
+			&& Boolean(this.sessionId);
+	}
+
 	private getDialogOptions(): Array<{ key: DialogChoice; label: string }> {
 		const options: Array<{ key: DialogChoice; label: string }> = [];
-		if (this.userTookOver && !this.session.exited) {
+		if (this.canReturnToAgent()) {
 			options.push({ key: "return-to-agent", label: "Return control to agent" });
 		}
 		options.push(
@@ -856,8 +872,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			return;
 		}
 
-		// Ctrl+G: Return to agent monitoring (only active during takeover)
-		if (this.userTookOver && this.state === "running" && matchesKey(data, "ctrl+g")) {
+		// Ctrl+G: Return to agent monitoring (only active during monitored takeover)
+		if (this.canReturnToAgent() && this.state === "running" && matchesKey(data, "ctrl+g")) {
 			this.returnToHandsFree();
 			return;
 		}
@@ -902,8 +918,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			return;
 		}
 
-		// Any other input in hands-free mode triggers user takeover
-		if (this.state === "hands-free") {
+		// Any other input in observer or hands-free mode triggers user takeover
+		if (this.state === "hands-free" || this.state === "observer") {
 			this.triggerUserTakeover();
 			// Fall through to send the input to subprocess
 		}
@@ -1008,6 +1024,10 @@ export class InteractiveShellOverlay implements Component, Focusable {
 		if (this.state === "hands-free") {
 			const elapsed = formatDuration(Date.now() - this.startTime);
 			hint = `🤖 Hands-free (${elapsed}) • Type anything to take over`;
+		} else if (this.state === "observer") {
+			hint = sanitizedReason
+				? `👀 Read-only observer • Type anything to take over • ${sanitizedReason}`
+				: "👀 Read-only observer • Type anything to take over";
 		} else if (this.userTookOver) {
 			hint = sanitizedReason
 				? `You took over • Ctrl+G return to agent • ${sanitizedReason}`
@@ -1080,6 +1100,8 @@ export class InteractiveShellOverlay implements Component, Focusable {
 			} else {
 				footerLines.push(row(dim(`🤖 Agent controlling • ${focusHint}`)));
 			}
+		} else if (this.state === "observer") {
+			footerLines.push(row(dim(`👀 Read-only observer • Type to take over • Ctrl+T transfer • Ctrl+B background • ${focusHint}`)));
 		} else if (!this.focused) {
 			footerLines.push(row(dim(focusHint)));
 		} else if (this.userTookOver) {

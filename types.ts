@@ -86,11 +86,12 @@ export interface InteractiveShellOptions {
 	streamingMode?: boolean;
 	// Existing PTY session (for attach flow -- skip creating a new PTY)
 	existingSession?: import("./pty-session.js").PtyTerminalSession;
+	startReadOnly?: boolean;
 	onUnfocus?: () => void;
 }
 
 export type DialogChoice = "kill" | "background" | "transfer" | "cancel" | "return-to-agent";
-export type OverlayState = "running" | "exited" | "detach-dialog" | "hands-free";
+export type OverlayState = "running" | "observer" | "exited" | "detach-dialog" | "hands-free";
 
 // UI constants
 export const FOOTER_LINES_COMPACT = 2;

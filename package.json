@@ -59,7 +59,7 @@
   },
   "scripts": {
     "postinstall": "node ./scripts/fix-spawn-helper.cjs",
-    "test": "vitest run"
+    "test": "if command -v rtk >/dev/null 2>&1; then rtk vitest run; else vitest run; fi"
   },
   "keywords": [
     "pi-package",

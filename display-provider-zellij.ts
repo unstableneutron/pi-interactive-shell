@@ -7,7 +7,6 @@ import { fileURLToPath } from "node:url";
 import type { InteractiveShellConfig } from "./config.js";
 import type { DisplayProvider, ReattachDisplaySession } from "./display-provider.js";
 import { InteractiveShellOverlay } from "./overlay-component.js";
-import { ReattachOverlay } from "./reattach-overlay.js";
 import type {
 	DisplayControlState,
 	DisplayVisibilityState,
@@ -92,7 +91,10 @@ export function createZellijDisplayProvider(
 			launchTransport: deps.launchTransport,
 			controllerFactory: (done) => (deps.createInteractiveController ?? createInteractiveController)({
 				config,
-				options,
+				options: {
+					...options,
+					startReadOnly: options.startReadOnly ?? (options.mode !== "hands-free" && options.mode !== "dispatch"),
+				},
 				done,
 			}),
 		}),
@@ -321,6 +323,7 @@ function createInteractiveController(args: {
 	};
 	const overlay = new InteractiveShellOverlay(tui as any, HEADLESS_THEME as any, {
 		...args.options,
+		startReadOnly: args.options.startReadOnly ?? (args.options.mode !== "hands-free" && args.options.mode !== "dispatch"),
 		onUnfocus: undefined,
 	}, args.config, args.done);
 	overlay.focused = true;
@@ -354,7 +357,14 @@ function createReattachController(args: {
 		terminal: { columns: 120, rows: 40 },
 		requestRender: () => requestRender(),
 	};
-	const overlay = new ReattachOverlay(tui as any, HEADLESS_THEME as any, args.session, args.config, args.done);
+	const overlay = new InteractiveShellOverlay(tui as any, HEADLESS_THEME as any, {
+		command: args.session.command,
+		reason: args.session.reason,
+		existingSession: args.session.session,
+		sessionId: args.session.id,
+		startReadOnly: true,
+		onUnfocus: undefined,
+	}, args.config, args.done);
 	overlay.focused = true;
 
 	return {

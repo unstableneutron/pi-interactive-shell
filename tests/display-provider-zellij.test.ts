@@ -62,7 +62,7 @@ describe("zellij display provider", () => {
 		expect(mod.canActivateZellijDisplayProvider()).toBe(true);
 	});
 
-	it("opens monitored sessions through the zellij surface transport", async () => {
+	it("opens zellij sessions in read-only observer mode by default", async () => {
 		process.env.ZELLIJ = "0";
 		vi.resetModules();
 		vi.doMock("@mariozechner/pi-tui", () => ({
@@ -91,8 +91,8 @@ describe("zellij display provider", () => {
 			launchTransport,
 			createInteractiveController: ({ options, done }: { options: InteractiveShellOptions; done: (result: InteractiveShellResult) => void }) => ({
 				getDisplayState: () => ({
-					controlState: options.mode === "hands-free" || options.mode === "dispatch" ? "agent-control" : "user-control",
-					visibilityState: options.mode === "hands-free" || options.mode === "dispatch" ? "readonly-visible" : "interactive-visible",
+					controlState: options.startReadOnly || options.mode === "hands-free" || options.mode === "dispatch" ? "agent-control" : "user-control",
+					visibilityState: options.startReadOnly || options.mode === "hands-free" || options.mode === "dispatch" ? "readonly-visible" : "interactive-visible",
 				}),
 				finish: (result: InteractiveShellResult) => {
 					done(result);
@@ -103,7 +103,6 @@ describe("zellij display provider", () => {
 
 		const result = await provider.openInteractive({
 			command: "pi",
-			mode: "hands-free",
 			sessionId: "session-1",
 		});
 
@@ -111,6 +110,59 @@ describe("zellij display provider", () => {
 		expect(result).toMatchObject({
 			backgrounded: true,
 			backgroundId: "bg-zellij",
+			displayControlState: "agent-control",
+			displayVisibilityState: "hidden",
+		});
+	});
+
+	it("reattaches in read-only observer mode before explicit takeover", async () => {
+		process.env.ZELLIJ = "0";
+		vi.resetModules();
+		vi.doMock("@mariozechner/pi-tui", () => ({
+			matchesKey: () => false,
+			truncateToWidth: (value: string) => value,
+			visibleWidth: (value: string) => value.length,
+		}));
+		vi.doMock("@mariozechner/pi-coding-agent", () => ({ getAgentDir: () => "/tmp/pi-agent" }));
+		const mod = await import("../display-provider-zellij.js");
+		const launchTransport = vi.fn(async ({ controller }: any) => {
+			expect(controller.getDisplayState()).toEqual({
+				controlState: "agent-control",
+				visibilityState: "readonly-visible",
+			});
+			return controller.finish({
+				exitCode: 0,
+				backgrounded: false,
+				cancelled: false,
+				displayControlState: "agent-control",
+				displayVisibilityState: "hidden",
+			} satisfies InteractiveShellResult);
+		});
+
+		const provider = mod.createZellijDisplayProvider(config, {
+			launchTransport,
+			createReattachController: ({ done }: { done: (result: InteractiveShellResult) => void }) => ({
+				getDisplayState: () => ({
+					controlState: "agent-control",
+					visibilityState: "readonly-visible",
+				}),
+				finish: (result: InteractiveShellResult) => {
+					done(result);
+					return Promise.resolve(result);
+				},
+			}),
+		});
+
+		const result = await provider.openReattach({
+			id: "session-1",
+			command: "pi",
+			session: {} as any,
+		});
+
+		expect(launchTransport).toHaveBeenCalledTimes(1);
+		expect(result).toMatchObject({
+			exitCode: 0,
+			backgrounded: false,
 			displayControlState: "agent-control",
 			displayVisibilityState: "hidden",
 		});
