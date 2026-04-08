@@ -17,6 +17,32 @@ describe("display provider selection", () => {
 		})).toBe("pi-tui");
 	});
 
+	it("falls back to pi-tui when multiplexer popups are disabled or explicit providers cannot activate", async () => {
+		vi.resetModules();
+		const mod = await import("../display-provider.js");
+
+		expect(mod.resolveDisplayProvider({
+			configuredProvider: "auto",
+			allowMultiplexerPopup: false,
+			insideTmux: true,
+			insideZellij: true,
+		})).toBe("pi-tui");
+
+		expect(mod.resolveDisplayProvider({
+			configuredProvider: "zellij",
+			allowMultiplexerPopup: true,
+			insideTmux: true,
+			insideZellij: false,
+		})).toBe("pi-tui");
+
+		expect(mod.resolveDisplayProvider({
+			configuredProvider: "tmux",
+			allowMultiplexerPopup: true,
+			insideTmux: false,
+			insideZellij: true,
+		})).toBe("pi-tui");
+	});
+
 	it("detects the runtime environment from config and shell vars", async () => {
 		vi.resetModules();
 		process.env.TMUX = "/tmp/tmux-1000/default,123,0";

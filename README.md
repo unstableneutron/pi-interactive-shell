@@ -353,8 +353,8 @@ Shortcut settings are pinned at startup. If you change `focusShortcut` or `spawn
 | `overlayHeightPercent` | 60 | Overlay height (20-90%) |
 | `focusShortcut` | "alt+shift+f" | Toggle focus between overlay and main chat |
 | `ptyProvider` | `"auto"` | PTY backend selection: `auto` prefers zigpty when native bindings are available, otherwise falls back to node-pty; `zigpty` requires native zigpty; `node-pty` always uses the existing backend |
-| `displayProvider` | `"auto"` | Display surface selection: `auto` prefers zellij when Pi is already running inside zellij, otherwise tmux when Pi is already running inside tmux, otherwise the built-in pi-tui overlay |
-| `allowMultiplexerPopup` | `true` | When `false`, always use the built-in pi-tui overlay even if zellij or tmux is detected |
+| `displayProvider` | `"auto"` | Display surface selection contract: `auto` prefers zellij when Pi is already running inside zellij, otherwise tmux when Pi is already running inside tmux, otherwise the built-in pi-tui overlay |
+| `allowMultiplexerPopup` | `true` | When `false`, the display-provider contract resolves to the built-in pi-tui overlay even if zellij or tmux is detected |
 | `spawn.defaultAgent` | "pi" | Configured default spawn agent for `/spawn`, the spawn shortcut, and agent-side structured spawn |
 | `spawn.shortcut` | "alt+shift+p" | Keyboard shortcut that launches the configured default spawn agent |
 | `spawn.commands.<agent>` | `pi` / `codex` / `claude` | Executable or path override per spawn agent |
@@ -380,7 +380,7 @@ Shortcut settings are pinned at startup. If you change `focusShortcut` or `spawn
 | `handoffSnapshotEnabled` | false | Write transcript on detach/exit |
 | `ansiReemit` | true | Preserve ANSI colors in output |
 
-`displayProvider` is config-only in this first phase; there is no per-tool-call override. `auto` only selects a multiplexer surface when Pi is already running inside that multiplexer, and `allowMultiplexerPopup: false` forces the built-in pi-tui overlay.
+`displayProvider` is config-only in this first phase; there is no per-tool-call override, and the runtime still opens the built-in pi-tui surface until multiplexer providers land. The selection contract is already defined: `auto` prefers zellij when Pi is already inside zellij, then tmux when Pi is already inside tmux, otherwise pi-tui; explicit `"zellij"` and `"tmux"` fall back to pi-tui unless Pi is already running inside the matching multiplexer; and `allowMultiplexerPopup: false` forces pi-tui.
 
 ## How It Works
 

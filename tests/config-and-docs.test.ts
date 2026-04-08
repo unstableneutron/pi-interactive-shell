@@ -41,6 +41,8 @@ describe("config + docs parity", () => {
 			autoExitGracePeriod: 1,
 			overlayHeightPercent: 150,
 			focusShortcut: "   ",
+			displayProvider: "not-a-provider",
+			allowMultiplexerPopup: "nope",
 			spawn: {
 				shortcut: "   ",
 				defaultAgent: "claude",
@@ -56,6 +58,8 @@ describe("config + docs parity", () => {
 		expect(config.autoExitGracePeriod).toBe(5000);
 		expect(config.overlayHeightPercent).toBe(90);
 		expect(config.focusShortcut).toBe("alt+shift+f");
+		expect(config.displayProvider).toBe("auto");
+		expect(config.allowMultiplexerPopup).toBe(true);
 		expect(config.spawn.defaultAgent).toBe("claude");
 		expect(config.spawn.shortcut).toBe("alt+shift+p");
 		expect(config.spawn.commands.codex).toBe("/opt/codex/bin/codex");
@@ -103,6 +107,8 @@ describe("config + docs parity", () => {
 		expect(readme).toContain(`"handsFreeQuietThreshold": ${defaults.handsFreeQuietThreshold}`);
 		expect(readme).toContain(`"autoExitGracePeriod": ${defaults.autoExitGracePeriod}`);
 		expect(readme).toContain(`Dispatch defaults \`autoExitOnQuiet: true\` — the session gets a 15s startup grace period`);
+		expect(readme).toContain("runtime still opens the built-in pi-tui surface until multiplexer providers land");
+		expect(readme).toContain('explicit `"zellij"` and `"tmux"` fall back to pi-tui unless Pi is already running inside the matching multiplexer');
 		expect(skill).toContain("~8s of quiet");
 		expect(toolSchema).toContain(`default: ${defaults.handsFreeQuietThreshold}ms`);
 		expect(toolSchema).toContain(`default: ${defaults.autoExitGracePeriod}ms`);
