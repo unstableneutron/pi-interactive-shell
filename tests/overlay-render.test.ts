@@ -172,6 +172,47 @@ describe("InteractiveShellOverlay render focus cues", () => {
 		expect(onHandsFreeUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ status: "user-takeover" }));
 	});
 
+	it("switches from observer mode to user control only after explicit terminal input", async () => {
+		const { InteractiveShellOverlay } = await loadOverlay();
+		const session = createExistingSession();
+		const onHandsFreeUpdate = vi.fn();
+		const overlay = new InteractiveShellOverlay(
+			{ terminal: { columns: 120, rows: 40 }, requestRender: vi.fn() } as any,
+			{
+				fg: (_color: string, text: string) => text,
+				bg: (_color: string, text: string) => text,
+				bold: (text: string) => text,
+			} as any,
+			{
+				command: "pi",
+				existingSession: session as any,
+				mode: "hands-free",
+				sessionId: "session-1",
+				onHandsFreeUpdate,
+			},
+			config,
+			() => {},
+		);
+
+		expect(overlay.getDisplayState()).toEqual({
+			controlState: "agent-control",
+			visibilityState: "readonly-visible",
+		});
+
+		overlay.handleInput("x");
+
+		expect(session.write).toHaveBeenCalledWith("x");
+		expect(overlay.getSessionStatus()).toBe("user-takeover");
+		expect(overlay.getDisplayState()).toEqual({
+			controlState: "user-control",
+			visibilityState: "interactive-visible",
+		});
+		expect(onHandsFreeUpdate).toHaveBeenCalledWith(expect.objectContaining({
+			status: "user-takeover",
+			userTookOver: true,
+		}));
+	});
+
 	it("restores readonly observer mode after closing the session menu", async () => {
 		const { InteractiveShellOverlay } = await loadOverlay();
 		const session = createExistingSession();
